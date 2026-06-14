@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8">
+    <title>Editable by Design — UI Structure Design Gallery</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Twenty-five UI patterns designed to stay editable after the first generation — file structures, manifests, and ready-to-use Claude Code prompts.">
+    <meta property="og:title" content="Editable by Design — UI Structure Design Gallery">
+    <meta property="og:description" content="25 UI patterns designed for the edit after the first generation.">
+    <meta property="og:type" content="website">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="assets/gallery.css">
+  </head>
+  <body>
+    <a class="skip-link" href="#content">Skip to content</a>
+
+    <header class="topbar">
+      <div class="topbar-inner">
+        <a class="wordmark" href="./" aria-label="Editable by Design — home">
+          <span class="dot" aria-hidden="true"></span>
+          <span class="mark">Editable by Design</span>
+          <span class="sub" id="wm-sub">Structure Gallery</span>
+        </a>
+        <div class="topbar-actions">
+          <a class="tlink" id="essay-link" href="#" target="_blank" rel="noopener">The essay&nbsp;↗</a>
+          <div class="lang-toggle" role="group" id="lang-toggle" aria-label="Language / 语言">
+            <button type="button" class="lang-btn" data-lang="en" aria-pressed="true">EN</button>
+            <button type="button" class="lang-btn" data-lang="zh" aria-pressed="false" lang="zh">中文</button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <section class="hero">
+      <p class="eyebrow" id="hero-eyebrow">Editable by Design</p>
+      <h1 id="hero-title">UI Structure Design Gallery</h1>
+      <p class="lede" id="hero-lede"></p>
+      <div class="meta" id="hero-pills"></div>
+    </section>
+
+    <main id="content" class="wrap" tabindex="-1">
+      <div class="status" id="status" role="status" aria-live="polite">Loading…</div>
+      <div id="grid"></div>
+      <section id="foundations" class="foundations" hidden></section>
+      <noscript>
+        <div class="status">This gallery renders Markdown in your browser, so it needs JavaScript.
+          Read the source on <a href="https://github.com/cguodesign/editable-by-design">GitHub</a>.</div>
+      </noscript>
+    </main>
+
+    <footer class="site-footer">
+      <div class="inner">
+        <span>Editable by Design</span>
+        <span aria-hidden="true">·</span>
+        <a id="foot-essay" href="#" target="_blank" rel="noopener">The essay</a>
+        <span aria-hidden="true">·</span>
+        <a href="https://github.com/cguodesign/editable-by-design" target="_blank" rel="noopener">GitHub</a>
+        <span aria-hidden="true">·</span>
+        <a href="https://chong.works/">chong.works</a>
+      </div>
+    </footer>
+
+    <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+    <script src="assets/gallery.js"></script>
+    <script>
+    (function () {
+      "use strict";
+      var G = window.Gallery;
+      var lang = G.resolveLang();
+      var statusEl = document.getElementById("status");
+      var gridEl = document.getElementById("grid");
+      var foundEl = document.getElementById("foundations");
+
+      function applyHero() {
+        var T = G.I18N[lang];
+        document.getElementById("hero-eyebrow").textContent = T.eyebrow;
+        document.getElementById("hero-title").textContent = T.title;
+        document.getElementById("hero-lede").innerHTML = T.lede;
+        document.getElementById("hero-pills").innerHTML = T.pills.map(function (p) {
+          return '<span class="pill">' + G.esc(p) + "</span>";
+        }).join("");
+      }
+
+      function pad(n) { return String(n).length < 2 ? "0" + n : String(n); }
+      function card(p) {
+        return '<a class="pcard" href="pattern.html?p=' + encodeURIComponent(p.slug) + "&lang=" + lang + '">' +
+          '<span class="pcard-top"><span class="pcard-num">' + pad(p.num) + "</span>" +
+          '<span class="type-tag">' + G.esc(p.type) + "</span></span>" +
+          '<span class="pcard-name">' + G.esc(p.name) + "</span>" +
+          (p.bestFor ? '<span class="pcard-best">' + G.esc(p.bestFor) + "</span>" : "") +
+          '<span class="pcard-go" aria-hidden="true">→</span></a>';
+      }
+
+      function build() {
+        statusEl.hidden = false; statusEl.innerHTML = G.I18N[lang].loading;
+        foundEl.hidden = true;
+        var l = lang;
+        G.fetchMd(l).then(function (md) {
+          if (l !== lang) return;
+          var parsed = G.parse(md);
+          var groups = G.patternsByGroup(parsed.sections);
+          var T = G.I18N[lang];
+
+          var html = "";
+          G.GROUP_ORDER.forEach(function (type) {
+            var list = groups[type]; if (!list.length) return;
+            html += '<section class="grid-group"><h2 class="grid-group-label">' + G.esc(T.groups[type]) +
+              '<span class="grid-count">' + list.length + "</span></h2>" +
+              '<div class="card-grid">' + list.map(card).join("") + "</div></section>";
+          });
+
+          // reference prompt sections (specials that aren't philosophy / quick-ref)
+          var specials = parsed.sections.filter(function (s) { return s.kind === "special"; });
+          var philosophy = specials.filter(function (s) { return /philosoph|哲学|理念/i.test(s.title); })[0];
+          var refs = specials.filter(function (s) {
+            return s !== philosophy && !/quick reference|quick ref|快速|索引/i.test(s.title);
+          });
+          if (refs.length) {
+            html += '<section class="grid-group"><h2 class="grid-group-label">' + G.esc(T.more) + "</h2>" +
+              '<div class="card-grid refs">' + refs.map(function (s) {
+                return '<a class="pcard ref" href="pattern.html?p=' + encodeURIComponent(s.slug) + "&lang=" + lang + '">' +
+                  '<span class="pcard-name">' + G.esc(s.title) + "</span>" +
+                  '<span class="pcard-go" aria-hidden="true">→</span></a>';
+              }).join("") + "</div></section>";
+          }
+          gridEl.innerHTML = html;
+
+          // Foundations: render the Design Philosophy section inline
+          if (philosophy) {
+            foundEl.innerHTML = '<h2 class="foundations-label">' + G.esc(T.foundations) + "</h2>" +
+              '<div class="prose" id="found-prose"></div>';
+            var fp = document.getElementById("found-prose");
+            fp.innerHTML = G.renderMd("## " + philosophy.title + "\n\n" + philosophy.body);
+            G.enhance(fp, lang);
+            foundEl.hidden = false;
+          }
+          statusEl.hidden = true;
+        }).catch(function () { statusEl.hidden = false; statusEl.innerHTML = G.I18N[lang].err; });
+      }
+
+      G.mountChrome(lang, function (next) { lang = next; applyHero(); build(); });
+      applyHero();
+      build();
+    })();
+    </script>
+  </body>
+</html>

@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8">
+    <title>Pattern — Editable by Design</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="A UI structure pattern: file structure, manifest, and a ready-to-use Claude Code prompt.">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="assets/gallery.css">
+  </head>
+  <body>
+    <a class="skip-link" href="#content">Skip to content</a>
+
+    <header class="topbar">
+      <div class="topbar-inner">
+        <a class="wordmark" href="index.html" id="wm-link" aria-label="Editable by Design — gallery">
+          <span class="dot" aria-hidden="true"></span>
+          <span class="mark">Editable by Design</span>
+          <span class="sub" id="wm-sub">Structure Gallery</span>
+        </a>
+        <div class="topbar-actions">
+          <a class="tlink" id="essay-link" href="#" target="_blank" rel="noopener">The essay&nbsp;↗</a>
+          <div class="lang-toggle" role="group" id="lang-toggle" aria-label="Language / 语言">
+            <button type="button" class="lang-btn" data-lang="en" aria-pressed="true">EN</button>
+            <button type="button" class="lang-btn" data-lang="zh" aria-pressed="false" lang="zh">中文</button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main id="content" class="wrap pattern-page" tabindex="-1">
+      <a class="back-link" id="back-link" href="index.html">← All patterns</a>
+      <div class="status" id="status" role="status" aria-live="polite">Loading…</div>
+      <article class="prose" id="article"></article>
+      <nav class="pn-nav" id="pn-nav" aria-label="Pattern navigation"></nav>
+      <noscript>
+        <div class="status">This page renders Markdown in your browser, so it needs JavaScript.
+          Read the source on <a href="https://github.com/cguodesign/editable-by-design">GitHub</a>.</div>
+      </noscript>
+    </main>
+
+    <footer class="site-footer">
+      <div class="inner">
+        <span>Editable by Design</span>
+        <span aria-hidden="true">·</span>
+        <a id="foot-essay" href="#" target="_blank" rel="noopener">The essay</a>
+        <span aria-hidden="true">·</span>
+        <a href="https://github.com/cguodesign/editable-by-design" target="_blank" rel="noopener">GitHub</a>
+        <span aria-hidden="true">·</span>
+        <a href="https://chong.works/">chong.works</a>
+      </div>
+    </footer>
+
+    <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+    <script src="assets/gallery.js"></script>
+    <script>
+    (function () {
+      "use strict";
+      var G = window.Gallery;
+      var lang = G.resolveLang();
+      var slug = new URLSearchParams(location.search).get("p") || "";
+      var curIndex = -1;
+
+      var statusEl = document.getElementById("status");
+      var articleEl = document.getElementById("article");
+      var pnEl = document.getElementById("pn-nav");
+      var backEl = document.getElementById("back-link");
+
+      function pnCard(sec, dir) {
+        if (!sec) return '<span class="pn-slot"></span>';
+        var label = dir === "prev" ? G.I18N[lang].prev : G.I18N[lang].next;
+        return '<a class="pn-card ' + dir + '" href="pattern.html?p=' + encodeURIComponent(sec.slug) + "&lang=" + lang + '">' +
+          '<span class="pn-dir">' + G.esc(label) + "</span>" +
+          '<span class="pn-name">' + G.esc(sec.name || sec.title) + "</span></a>";
+      }
+
+      function render() {
+        statusEl.hidden = false; statusEl.innerHTML = G.I18N[lang].loading;
+        articleEl.innerHTML = ""; pnEl.innerHTML = "";
+        backEl.textContent = G.I18N[lang].backToGallery;
+        backEl.href = "index.html?lang=" + lang;
+        var l = lang;
+        G.fetchMd(l).then(function (md) {
+          if (l !== lang) return;
+          var sections = G.parse(md).sections;
+          var sec = null, i;
+          for (i = 0; i < sections.length; i++) { if (sections[i].slug === slug) { sec = sections[i]; break; } }
+          if (!sec && curIndex >= 0 && sections[curIndex]) sec = sections[curIndex]; // lang switch by position
+          if (!sec) { statusEl.hidden = false; statusEl.innerHTML = G.I18N[lang].err; return; }
+          curIndex = sections.indexOf(sec);
+          slug = sec.slug;
+
+          articleEl.innerHTML = G.renderMd("## " + sec.title + "\n\n" + sec.body);
+          G.enhance(articleEl, lang);
+          document.title = (sec.name || sec.title) + " — Editable by Design";
+
+          if (sec.kind === "pattern") {
+            var pats = G.orderedPatterns(sections);
+            var pi = pats.indexOf(sec);
+            pnEl.innerHTML = pnCard(pats[pi - 1], "prev") + pnCard(pats[pi + 1], "next");
+          }
+
+          var url = new URL(location.href);
+          url.searchParams.set("p", sec.slug); url.searchParams.set("lang", lang);
+          history.replaceState(null, "", url);
+          statusEl.hidden = true;
+        }).catch(function () { statusEl.hidden = false; statusEl.innerHTML = G.I18N[lang].err; });
+      }
+
+      G.mountChrome(lang, function (next) { lang = next; render(); });
+      // wordmark + essay link keep language
+      document.getElementById("wm-link").href = "index.html?lang=" + lang;
+      render();
+    })();
+    </script>
+  </body>
+</html>
