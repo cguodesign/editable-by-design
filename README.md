@@ -37,13 +37,13 @@ This protocol — align on structure, consent before execution, verify after eac
 
 How a throwaway decision to split slides into separate files turned into a broader insight about human-AI collaboration. Covers the algorithm analysis, scale scenarios, the Humorphism connection (Align / Consent / Verify), and implications for AI coding agent developers and designers.
 
-### 🗂 UI Patterns Gallery
-**[25 Editable UI Patterns](./UI_PATTERNS_GALLERY_EN.md)** · [中文版](./UI_PATTERNS_GALLERY.md)
+### 🗂 Editable Artifact Patterns
+**[Data Models for AI-Built Products](./UI_PATTERNS_GALLERY_EN.md)** · [中文版](./UI_PATTERNS_GALLERY.md)
 
-25 common UI patterns — landing pages, onboarding flows, pricing pages, dashboards, and more — each with:
-- File structure designed for AI-agent editing
-- `manifest.json` example with `user_seen_id` / `primary_key` / `file_path` explicitly mapped
-- 3-dimension evaluation (human edits / algorithm edits / model reads) specific to that pattern
+Five structural shapes every long-lived AI-built artifact takes — **Sequence, Tree, Graph, Grid, Registry** — each shown through four product classes you'd build with an AI agent and then maintain for years (a slide maker, an automation builder, a project tracker, a design-token manager, and more). Every one comes with:
+- The data model that keeps that product's output editable, and how it breaks if you get it wrong
+- File structure + `manifest.json` mapping `user_seen_id` / `primary_key` / `file_path`
+- A before/after against the naive shape, and how your agent can verify editability (`validate` + a 7-point rubric)
 - Ready-to-copy Claude Code prompt in English and Chinese
 
 ### 🧪 Prompt Validation Protocol
@@ -56,6 +56,27 @@ A 7-point rubric and 5 test scenarios for measuring whether structured prompts a
 ## Quick Start
 
 Copy a prompt from the [Gallery](./UI_PATTERNS_GALLERY_EN.md) into Claude Code. The prompts are designed to produce structures that satisfy all three editability dimensions from the start.
+
+## Preview the gallery locally
+
+The gallery **content** (`UI_PATTERNS_GALLERY*.md`) lives on `main`; the **site** that renders it (`index.html`, `pattern.html`, `assets/`) lives on the `gh-pages` branch. The pages parse the Markdown in the browser at runtime, so serve them over HTTP — opening the files directly won't work.
+
+```bash
+# 1. Check the site out into a sibling folder — leaves your main checkout untouched
+git worktree add ../ebd-site gh-pages
+
+# 2. Copy the current content from main into it
+cp UI_PATTERNS_GALLERY*.md ../ebd-site/
+
+# 3. Serve it (any static server works)
+cd ../ebd-site && python3 -m http.server 8791
+```
+
+Open <http://localhost:8791/> for the landing grid. A single pattern is `pattern.html?p=<slug>&lang=en` — e.g. <http://localhost:8791/pattern.html?p=1-slide-maker-sequence&lang=en>; add `?lang=zh` for Chinese. Edit the `.md` on `main`, re-run step 2, and refresh.
+
+Clean up when done: `git worktree remove ../ebd-site`.
+
+To publish, commit the `.md` on `main` and run `./sync-gallery.sh` (it copies them onto `gh-pages` and pushes).
 
 ---
 
@@ -100,13 +121,13 @@ token 节省来自**内容隔离**——模型只读需要改的那一个文件�
 
 从一个「顺手」的决定说起——把 slides 拆成独立文件——到一个关于人机协作的更大洞察。涵盖算法分析、规模场景、Humorphism 连接（Align / Consent / Verify）、以及对 AI Coding Agent 开发者和设计师的启示。
 
-### 🗂 UI 结构设计 Gallery
-**[25 个可编辑 UI Pattern（英文）](./UI_PATTERNS_GALLERY_EN.md)** · [中文版](./UI_PATTERNS_GALLERY.md)
+### 🗂 Editable Artifact Patterns
+**[AI 产品的数据模型（英文）](./UI_PATTERNS_GALLERY_EN.md)** · [中文版](./UI_PATTERNS_GALLERY.md)
 
-25 个常见 UI 场景——落地页、onboarding 流程、定价页、看板等——每个都包含：
-- 为 AI agent 编辑设计的文件结构
-- 明确标注 `user_seen_id` / `primary_key` / `file_path` 的 manifest.json 示例
-- 针对该 pattern 具体设计选择的三维评估（人改 / 算法改 / 模型读）
+每一个长寿的 AI 生成 artifact 都落在五种结构形状之一——**Sequence、Tree、Graph、Grid、Registry**——每种用四个产品类型来展示（你会用 AI agent 去建、然后维护多年的东西:slide maker、automation builder、project tracker、design-token 管理器等）。每一个都包含：
+- 让这类产品输出保持可编辑的数据模型，以及做错时它如何崩坏
+- 文件结构 + 标注 `user_seen_id` / `primary_key` / `file_path` 的 manifest.json
+- 与朴素结构的 before/after，以及你的 agent 怎么验证可编辑性（`validate` + 7 分 rubric）
 - 可直接复制使用的 Claude Code prompt（中英双版）
 
 ### 🧪 Prompt 有效性验证
@@ -119,3 +140,24 @@ token 节省来自**内容隔离**——模型只读需要改的那一个文件�
 ## 快速开始
 
 从 [Gallery](./UI_PATTERNS_GALLERY_EN.md) 里复制一个 prompt，粘贴进 Claude Code。这些 prompt 的设计目标是从一开始就产出满足三个可编辑维度的结构。
+
+## 本地预览 gallery
+
+gallery **内容**（`UI_PATTERNS_GALLERY*.md`）在 `main` 分支；渲染它的**站点**（`index.html`、`pattern.html`、`assets/`）在 `gh-pages` 分支。页面在浏览器里运行时解析 Markdown，所以要用 HTTP 服务——直接打开文件不行。
+
+```bash
+# 1. 把站点 checkout 到一个同级目录——不动你当前的 main 工作区
+git worktree add ../ebd-site gh-pages
+
+# 2. 把 main 上的最新内容拷进去
+cp UI_PATTERNS_GALLERY*.md ../ebd-site/
+
+# 3. 起一个静态服务器（任何都行）
+cd ../ebd-site && python3 -m http.server 8791
+```
+
+打开 <http://localhost:8791/> 是落地页；单个 pattern 是 `pattern.html?p=<slug>&lang=en`——如 <http://localhost:8791/pattern.html?p=1-slide-maker-sequence&lang=en>，加 `?lang=zh` 切中文。在 `main` 上改 `.md`、重跑第 2 步、刷新即可。
+
+用完清理：`git worktree remove ../ebd-site`。
+
+发布时：在 `main` 提交 `.md`，然后跑 `./sync-gallery.sh`（它会拷到 `gh-pages` 并推送）。

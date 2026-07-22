@@ -363,7 +363,7 @@ Designers encounter many UI interaction problems that are, at their root, data s
 
 Common structure: **any scenario where humans and AI need to reference the same object across multiple steps requires agreeing on stable references upfront. Stable references are just one part of the protocol — the complete protocol also includes where to change, how to change, and how to verify.**
 
-Based on this understanding, we've compiled file structures and manifest designs for 25 common UI scenarios, each with ready-to-use Claude Code prompts and three-dimension optimization evaluation (human edits / algorithm edits / model reads): [UI Structure Design Gallery](./UI_PATTERNS_GALLERY_EN.md).
+Based on this understanding, we've sorted the products people build with AI into five structural shapes — sequence, tree, graph, grid, registry — and worked each one through concrete product classes, with file structures, manifest designs, ready-to-use Claude Code prompts, and three-dimension optimization evaluation (human edits / algorithm edits / model reads): [Editable Artifact Patterns](./UI_PATTERNS_GALLERY_EN.md).
 
 ---
 

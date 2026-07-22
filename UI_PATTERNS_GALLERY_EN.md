@@ -1,2410 +1,1965 @@
-# UI Structure Design Gallery
+# Editable Artifact Patterns
 
-> Each pattern includes: file structure, manifest example, and Claude Code prompts ready to copy and use.
+Five structural shapes behind the products people build with AI — and the data model that keeps each one editable after the first generation, by you and your agents.
+
+This is the companion gallery to the essay *[Agreeing on Data Structures](./DATA_STRUCTURE_AS_PROTOCOL_EN.md)*. The essay tells one story — a slide deck that stayed editable because ordering was split from content. This gallery generalizes it: every artifact an AI builds and then keeps editing has a *shape*, and there are only a handful of them.
+
+---
 
 ## Design Philosophy
 
-The core idea behind this Gallery is: **design for future edits, not just for the first generation.**
+Current AI tools over-optimize for the first generation. The magic is the first screen; the pain is the second edit, the third, the handoff. That pain is almost never the model being insufficiently clever — it's the tool emitting a structure that can't be continuously edited.
 
-A one-off UI tends to cram everything into one large component, requiring you to understand the entire file every time a change is needed. An AI-agent-editable UI has different requirements — and those requirements must simultaneously serve three types of users:
+Whether an artifact survives editing comes down to its **data model**, and data models sort into five **structural archetypes**. Each is defined by *what carries the meaning* — and each breaks in a specific way when you encode identity as position.
 
-### Three Dimensions of Optimization
+| Archetype | The meaning is… | Manifest shape | Breaks when |
+|-----------|-----------------|----------------|-------------|
+| **Sequence** | linear order | ordered array of ids | `position` is identity → cascade drift |
+| **Tree** | nesting / containment | node → parent, ordered children | the path string is identity → moving a branch breaks every descendant |
+| **Graph** | references between units | nodes + edges by id | edges are index-based → inserting a node rewires the wrong ones |
+| **Grid** | 2-D addressing | rowIds × colIds | a cell is `(rowIndex, colIndex)` → inserting a column misaligns data |
+| **Registry** | a name used across files | `{ name: value }` | references use the value, not the name → global find-replace fragility |
 
-| Dimension | Who uses it | Optimization goal | Field design implications |
-|-----------|-------------|------------------|--------------------------|
-| **Human edits** | People directly editing the manifest | Open the file and immediately understand it; know which line to change | `id` uses semantically readable strings: `"hero"`, `"pricing"` |
-| **Algorithm edits** | Agents performing add/remove/update/reorder operations | O(N) lookup + O(1) operation, no cascading updates | `id` also serves as a stable primary_key, never changes with order |
-| **Model reads** | LLMs parsing the manifest to understand structure | Express maximum semantics with minimum tokens | `file` uses short, self-explanatory paths: `content/hero.md` |
+Under all five sits the same protocol the essay describes. A structure has to answer four questions, and a good one answers them *structurally* rather than hoping the agent remembers:
 
-A semantic string `id` (like `"hero"`) simultaneously optimizes both the **human edit** and **algorithm edit** dimensions. When the id is the primary_key, what a human refers to is the same key the machine uses for lookup — the translation layer disappears. Short `file_path` values optimize **model reads**: `slide_uuid_4f3a.md` consumes more tokens but conveys less semantics; `hero.md` consumes fewer tokens and is self-explanatory.
+- **Where to change** — content isolated into files, so the model reads only what it edits.
+- **How to change** — an agreed operation vocabulary (`move`, `hide`, `connect`, `rename`…).
+- **How to reference** — a stable string id, so references never drift across steps.
+- **How to verify** — a `validate()` that enforces referential integrity, the filesystem's foreign keys.
 
-### Four Structural Principles
+And every structure serves three readers at once:
 
-- **Every object needs a stable string id** — do not use array index or position as a reference; inserting or deleting one element would invalidate all references
-- **manifest.json manages order, status, and file references** — it is the "table of contents" for the entire structure; an agent can understand the page structure just by reading the manifest
-- **validate checks referential integrity** — this is the filesystem equivalent of a foreign key constraint: every id and file path that appears in the manifest must actually exist
-- **Copy goes in md/mdx, config goes in json, rendering logic goes in tsx** — the three are separated; each change only needs to touch one type of file
+| Dimension | Who it serves | Goal | Database analogue |
+|-----------|---------------|------|-------------------|
+| **Human edits** | the person editing by hand | open the file and understand it | `user_seen_id` — a semantic string |
+| **Algorithm edits** | the agent executing ops | O(N) lookup, O(1) op, no cascade | `primary_key` — stable, never changes |
+| **Model reads** | the LLM parsing state | read only the file that changes | `file_path` — content isolation |
 
-### Three Identifiers, Three Roles
-
-Every well-structured AI-editable object needs three identifiers simultaneously, each optimized for a different user:
-
-| Identifier | Who uses it | Optimization goal | Example |
-|-----------|-------------|-------------------|---------|
-| **`user_seen_id`** (semantic string id) | The person editing files by hand | Open the file and immediately understand it; know which object this is | `"hero"`, `"faq"`, `"pro-plan"` |
-| **`primary_key`** (stable, never changes) | Agent executing operations | O(N) lookup + O(1) op, no cascade updates when order changes | Same as `user_seen_id` — when the string id is stable, these two collapse into one |
-| **`file_path`** (content isolation) | LLM parsing current structure | Read only the file that needs changing, not the entire document | `content/hero.md`, `plans/pro.json` |
-
-**Key insight**: Token savings from `file_path` come from **content isolation** — the model reads only the one file it needs to change. A short semantic path like `content/hero.md` also conveys meaning that `section_uuid_4f3a.md` does not. When a string `id` is stable (never renamed as order changes), `user_seen_id` and `primary_key` collapse into a single field — that's why `"hero"` simultaneously works for humans and machines.
+The examples below are **product classes**, not widgets — the kind of thing you'd build with an AI coding agent and then maintain for years. Four per shape; the first (★) is worked in most depth. Pick the shape that matches your artifact; the prompt and manifest are ready to copy.
 
 ---
 
 ## Quick Reference
 
-| # | Pattern | Type | Best for |
-|---|---------|------|---------|
-| 1 | [Marketing Landing Page](#1-marketing-landing-page-content-section) | Content Section | SaaS homepages, feature launch pages, event registration pages |
-| 2 | [Product Feature Page](#2-product-feature-page-content-section) | Content Section | Product feature detail pages, AI feature launch pages, differentiation comparison pages |
-| 3 | [Campaign / Event Page](#3-campaign--event-page-content-section) | Content Section | Product launches, in-person events, annual summits |
-| 4 | [Blog / Article Index](#4-blog--article-index-collection) | Collection | Tech blogs, product changelogs, content operations sites |
-| 5 | [Case Studies Page](#5-case-studies-page-collection) | Collection | Customer case showcases, success stories, industry solution pages |
-| 6 | [Help Center](#6-help-center-collection) | Collection | Product documentation, FAQ centers, support knowledge bases |
-| 7 | [Pricing Page](#7-pricing-page-config-driven) | Config-Driven | SaaS pricing pages, plan comparison, enterprise pricing pages |
-| 8 | [Dashboard Page](#8-dashboard-page-config-driven) | Config-Driven | Data dashboards, operations centers, user home pages |
-| 9 | [Settings Center](#9-settings-center-config-driven) | Config-Driven | App settings pages, account management, preference configuration |
-| 10 | [Onboarding Flow](#10-onboarding-flow-workflow) | Workflow | New user onboarding, product activation flows, setup wizards |
-| 11 | [Form Builder](#11-form-builder-workflow) | Workflow | Multi-step forms, surveys, application flows |
-| 12 | [Checkout / Purchase Flow](#12-checkout--purchase-flow-workflow) | Workflow | E-commerce checkout, SaaS upgrade payment, multi-step purchases |
-| 13 | [AI Chat Prompt Presets](#13-ai-chat-prompt-presets-prompt-library) | Prompt Library | AI assistant configuration pages, system prompt management, role preset libraries |
-| 14 | [Template Gallery](#14-template-gallery-prompt-library) | Prompt Library | Prompt template libraries, starter templates, design system starters |
-| 15 | [Documentation Landing Page](#15-documentation-landing-page-content-section) | Content Section | Product documentation entry points, developer portals, API docs homepages |
-| 16 | [Analytics Report Page](#16-analytics-report-page-config-driven) | Config-Driven | Data analysis reports, weekly ops reports, user behavior analysis |
-| 17 | [Component Gallery / Design System Docs](#17-component-gallery--design-system-docs-collection) | Collection | Component library docs, design system showcases, UI Kit references |
-| 18 | [Email Template Builder](#18-email-template-builder-workflow) | Workflow | Marketing emails, transactional emails, email template management |
-| 19 | [User Profile Page](#19-user-profile-page-config-driven) | Config-Driven | User home pages, author pages, public profiles |
-| 20 | [Admin List / Resource Management](#20-admin-list--resource-management-config-driven) | Config-Driven | Admin user lists, resource management tables, content moderation pages |
-| 21 | [Workflow Builder](#21-workflow-builder-config-driven) | Config-Driven | Automation flow design, Trigger-Action configuration |
-| 22 | [Changelog / Release Notes](#22-changelog--release-notes-collection) | Collection | Product update logs, version release notes |
-| 23 | [Course / Lesson Page](#23-course--lesson-page-workflow) | Workflow | Online courses, tutorial sequences, step-by-step learning paths |
-| 24 | [Comparison / Competitive Matrix](#24-comparison--competitive-matrix-config-driven) | Config-Driven | Competitor comparisons, feature matrices, solution selection pages |
-| 25 | [FAQ Page / Section](#25-faq-page--section-config-driven) | Config-Driven | Standalone FAQ pages, FAQ sections embedded in pages |
+| Archetype | The meaning is | Core manifest | Product classes |
+|-----------|----------------|---------------|-----------------|
+| **Sequence** | linear order | ordered ids | slide maker ★ · video editor · form builder · newsletter builder |
+| **Tree** | nesting | nodes + parents + children | doc app ★ · website builder · wiki · file manager |
+| **Graph** | references | nodes + edges by id | automation builder ★ · whiteboard · data pipeline · agent orchestrator |
+| **Grid** | 2-D addressing | rowIds × colIds | project tracker ★ · spreadsheet · CRM · BI dashboard |
+| **Registry** | a name used across files | `{ name: value }` | design tokens ★ · localization · feature flags · template library |
 
 ---
 
-## Content Sections
+## 1. Slide Maker `sequence`
 
----
+*Product class: slide maker · timeline editor · form builder. Archetype ① Sequence.*
 
-## 1. Marketing Landing Page `content-section`
+### ① What this pattern is
 
-**Best for:**
-- SaaS product homepages
-- New feature launch landing pages
-- Event / promotion registration pages
-- A/B test multi-variant landing pages
+You're using AI to build a **slide-making product** — a deck tool, not a single deck. The product's whole job is to let people and their agents create, reorder, hide, and re-version slides *forever*. Whether that product's output survives the tenth edit comes down to one decision: **the data model behind a deck.**
 
-**Most likely future edits:**
-- Reorder sections (move social-proof below hero)
-- Replace hero copy and CTA button text
-- Temporarily hide a section (e.g. hide the countdown after an event ends)
-- Create variants for different audience segments (developer version / manager version)
+That model is a **Sequence** — independent slide units, plus a manifest that owns their order, kept out of the content. Get it right and every feature you add later (drag-to-reorder, presenter mode, version history, an AI "tighten my deck" command) is a thin layer on a sound base. Get it wrong — `position` doubles as identity — and no amount of UI polish rescues it (essay §VI).
 
-**File structure:**
+Same product shape, other domains: a **video editor** (clips on a timeline), a **form builder** (ordered questions), a **newsletter builder** (stacked blocks). All Sequence products.
+
+**Best for (product classes):**
+- Slide / deck makers
+- Timeline editors — video, audio, animation
+- Ordered-step builders — forms, wizards, email blocks
+
+*Sweet-spot note:* the essay's Scenario B — a deck of 20–100 units with an agent as a primary editor. Under ~10 slides one file is fine; the manifest earns its keep once the product's users edit at scale (§VII).
+
+### ② What the product must keep serving
+
+The operations your users — and their agents — fire at the product for the life of every deck:
+
+- "Reorder these — move *social-proof* before *pricing*."
+- "Hide the *Q3-numbers* slide for the client version — don't delete it."
+- "Insert a *competitive analysis* slide after *problem*, then regenerate the agenda."
+- "Fork this deck into a 5-minute *investor* variant."
+
+Each must be cheap and non-cascading — whether a human is dragging or an agent is calling a tool.
+
+### ③ The effect of our structure
+
+Every operation becomes a manifest-only or single-file change. The right column is the shape the essay opens with — one big JSON array where `position` is identity:
+
+| Product operation | Sequence model | Naive `[{position, content}]` |
+|---|---|---|
+| Reorder a slide | Reorder ids in `order.json` — no content file opens | Rewrite the array; every downstream `position` shifts |
+| "Move 3 before 7, then delete 6" | Two independent id ops, each self-contained | After step 1, old #7 is now #6 — step 2 deletes the wrong slide |
+| Hide a slide | Set `status: "hidden"` — the file stays | Delete it to hide; can't tell hidden from gone |
+| Insert a slide | Add one `{id, file}` entry | Renumber everything after it; external refs break |
+| Edit one slide's copy | Open that one `.md` (agent reads ~20 lines) | Load the whole deck into context to find it |
+
+The drag-to-reorder UI, version history, and "AI, rearrange my deck" are all thin layers on this — *if* the model is right. If it isn't, no feature on top can fix it.
+
+### ④ Our prompt
+
+Prompt Claude Code to build the deck's editable core — not a one-off deck:
+
 ```
-landing/
-├── manifest.json
-├── content/
-│   ├── hero.md
-│   ├── problem.md
-│   ├── solution.md
-│   ├── social-proof.md
-│   └── faq.md
-├── ops.ts
-└── LandingPage.tsx
-```
-
-**Manifest example:**
-```json
-{
-  "sections": {
-    "hero":         { "file": "content/hero.md",         "status": "visible" },
-    "problem":      { "file": "content/problem.md",      "status": "visible" },
-    "solution":     { "file": "content/solution.md",     "status": "visible" },
-    "social-proof": { "file": "content/social-proof.md", "status": "visible" },
-    "faq":          { "file": "content/faq.md",          "status": "hidden"  }
-  },
-  "sequence": ["hero", "problem", "solution", "social-proof"]
-}
-```
-
-**3-Dimension Evaluation:**
-
-| Dimension | Design choice | Score |
-|-----------|--------------|-------|
-| Human edits | `id` uses semantic names like `"hero"`/`"faq"` — open the manifest and immediately understand what each line is | ✅ |
-| Algorithm edits | `id` is the primary_key; the `sequence` array only stores ids; swap/hide/show are all O(N) lookup + O(1) operations, no cascading | ✅ |
-| Model reads | `file` path is `content/hero.md` (short, self-explanatory); reading the full manifest consumes the fewest LLM tokens | ✅ |
-
-**Claude Code Prompt:**
-```
-Implement a marketing landing page.
-
-This is not a one-off demo. This page will be repeatedly edited by designers and AI agents. Please design the file structure first, rather than writing all the content into a single component.
+Build the data layer for a slide-making product, so a deck stays editable by users
+and AI agents over its whole life.
 
 Requirements:
-
-1. Break the page into independent sections, with one md file per section:
-   - content/hero.md (includes headline, subheadline, CTA copy)
-   - content/problem.md (pain point description)
-   - content/solution.md (solution)
-   - content/social-proof.md (customer testimonials / data)
-   - content/faq.md (frequently asked questions, using Markdown headings and paragraph format)
-
-2. Create landing/manifest.json to manage:
-   - sections object: key is section id, value contains { file, status }
-   - sequence array: controls render order, only includes ids with status "visible"
-   - status has only two values: visible / hidden
-
-3. Each section uses a stable string id (e.g. "hero", "faq") — do not use array index or title strings as references
-
-4. Hidden sections retain their files and manifest metadata; they simply don't appear in the sequence — hiding is not the same as deleting
-
-5. LandingPage.tsx logic:
-   - Read manifest.json
-   - Render md file content in sequence order
-   - Do not hardcode any section order or copy inside the component
-
-6. Create ops.ts with the following functions:
-   - moveSection(id: string, afterId: string | null): void
-     Move id to after afterId (afterId null means move to first position)
-   - hideSection(id: string): void
-     Remove id from sequence, set status to hidden, keep file and sections config
-   - showSection(id: string): void
-     Set status to visible, append to end of sequence
-   - validateManifest(): ValidationResult
-     Check: (a) all ids in sections are unique; (b) all file paths in sections point to existing files;
-     (c) every id in sequence exists in the sections object; (d) return an error list, empty array means passed
-
-7. When done, explain: if I want to edit the hero copy, which file should I change; if I want to move faq to after hero, which function should I call or which field in the manifest should I edit manually
+1. A deck is a folder: each slide is an independent markdown file under
+   content/slides/ (e.g. 01-title.md).
+2. order.json owns the sequence: an array of { id, file, status } — id is a stable
+   semantic string ("agenda"), never a position or the filename number.
+3. status is visible | hidden; hidden slides keep their file and metadata, they just
+   don't render — hiding is not deleting.
+4. The renderer reads order.json and renders slides in sequence; it hardcodes no order
+   or content, so a drag-reorder UI can be added later without touching the model.
+5. Provide ops.ts: moveAfter(id, afterId), swap(idA, idB), hide(id), show(id),
+   insert(id, file, afterId) — the vocabulary both the UI and an agent call.
+6. Provide validate(): every id is unique; every file exists; every afterId an op
+   references exists in the manifest.
+7. When done, explain: to reorder, which file changes; to edit one slide, which file changes.
 ```
+
+### ⑤ Our structure
+
+```
+deck/
+├── order.json
+├── content/slides/
+│   ├── 01-title.md
+│   ├── 02-problem.md
+│   ├── 03-agenda.md
+│   └── 04-timeline.md
+├── ops.ts
+└── Deck.tsx
+```
+
+### ⑥ Our manifest
+
+`order.json` holds sequence and state only — never a slide's content:
+
+```json
+[
+  { "id": "title",    "file": "content/slides/01-title.md",    "status": "visible" },
+  { "id": "problem",  "file": "content/slides/02-problem.md",  "status": "visible" },
+  { "id": "agenda",   "file": "content/slides/03-agenda.md",   "status": "visible" },
+  { "id": "timeline", "file": "content/slides/04-timeline.md", "status": "hidden"  }
+]
+```
+
+Filename numbers (`01-`, `04-`) are historical artifacts; `id` is assigned independently, so reordering never renames a file — and external references (comments, links, an agent's "the agenda slide") never drift.
+
+### ⑦ How your agent evaluates it
+
+Hand your agent three checks — don't take our word that the product's output is editable.
+
+**1. Run `validate()`** — the filesystem's foreign keys: ids unique, every `file` exists, every `afterId` an op references resolves in the manifest.
+
+**2. The three-question probe** — a correct model answers *manifest / one file / no*:
+- To reorder, does any **slide-content** file change? (Correct answer: no — only `order.json`.)
+- To edit one slide, which **one** file?
+- After "move 3 before 7, then delete 6," does the second op still hit the slide you meant? (Correct answer: yes — ids don't drift.)
+
+**3. Score it on the 7-point rubric** ([Prompt Validation protocol](./PROMPT_VALIDATION_EN.md)) — generate the data layer once from the prompt above, once from a naive "build me a slide maker" prompt, and compare.
 
 ---
 
-## 2. Product Feature Page `content-section`
+## 2. Video Editor `sequence`
 
-**Best for:**
-- Product feature detail pages (one block per feature)
-- AI new feature launch pages
-- Competitor differentiation comparison pages
-- Showing different feature sets by user persona
+*Product class: video editor · audio / podcast editor · animation timeline. Archetype ① Sequence.*
 
-**Most likely future edits:**
-- Add a new feature block (without affecting other blocks)
-- Reorder feature display order
-- Replace feature screenshots or demo GIFs
-- Hide/show specific blocks by persona (developer / product manager / operations)
+### ① What this pattern is
 
-**File structure:**
+You're building a **video-editing product** — clips arranged on a timeline. Like a slide maker, the meaning is **order**: the sequence of clips *is* the cut. It's a **Sequence** — each clip is an independent asset reference plus its trim, and an edit-decision list owns the order, kept separate from the media. Get it right and "ripple-delete a clip," "reorder scenes," "mute a track" are timeline-only edits. Get it wrong — clips keyed by their timeline position — and trimming clip 3 shifts every downstream timecode.
+
+**Best for (product classes):**
+- Video editors
+- Audio / podcast editors
+- Animation timelines & DAWs
+
+*Sweet-spot note:* timelines past a handful of clips, revised across many sessions; the media files are big, so isolating the cut from the assets is what keeps edits cheap.
+
+### ② What the product must keep serving
+
+- "Reorder these scenes."
+- "Ripple-delete this clip — close the gap."
+- "Mute the B-roll track for now, don't remove it."
+- "Swap in the re-render of the intro clip."
+
+### ③ The effect of our structure
+
+| Product operation | EDL model | Naive (clip = timeline position) |
+|---|---|---|
+| Reorder scenes | Reorder ids in `edl.json` | Rewrite; every downstream timecode shifts |
+| Ripple-delete a clip | Remove one id; the rest are independent | Recompute every following start time |
+| Mute / hide a clip | `status: "muted"` — the asset stays | Delete to mute; lose the take |
+| Replace a clip's media | Point the id at a new asset file | Re-locate by position; risk hitting the wrong clip |
+
+### ④ Our prompt
+
 ```
-features-page/
-├── manifest.json
-├── features/
-│   ├── ai-editor.mdx
-│   ├── collaboration.mdx
-│   ├── analytics.mdx
-│   └── integrations.mdx
-├── assets/
-│   ├── ai-editor.png
-│   ├── collaboration.png
-│   └── analytics.png
-├── ops.ts
-└── FeaturePage.tsx
+Build the data layer for a video-editing product, so a timeline stays editable by users
+and AI agents over its whole life.
+
+Requirements:
+1. Each clip is an independent file under clips/ (e.g. c01.json) holding { src, in, out }.
+2. edl.json owns the cut: an array of { id, clip, track, status } — id is a stable string,
+   never the clip's position or start time.
+3. status is active | muted; muting keeps the clip and its asset.
+4. The player reads edl.json and lays clips out in order per track; timecodes are computed,
+   never stored on the clip.
+5. Provide ops.ts: moveAfter(id, afterId), rippleDelete(id), mute(id), unmute(id),
+   replaceMedia(id, src).
+6. Provide validate(): ids unique; every clip file exists; every referenced track is defined.
+7. When done, explain: to reorder scenes, which file changes; to retrim one clip, which file.
 ```
 
-**Manifest example:**
+### ⑤ Our structure
+
+```
+project/
+├── edl.json
+├── clips/
+│   ├── c01.json
+│   ├── c02.json
+│   └── c03.json
+└── Timeline.tsx
+```
+
+### ⑥ Our manifest
+
+`edl.json` holds the cut; media lives in the clip files:
+
+```json
+[
+  { "id": "intro",   "clip": "clips/c01.json", "track": "v1", "status": "active" },
+  { "id": "demo",    "clip": "clips/c02.json", "track": "v1", "status": "active" },
+  { "id": "b-roll",  "clip": "clips/c03.json", "track": "v2", "status": "muted"  }
+]
+```
+
+Reorder `intro` and `demo` and not one timecode is stored to update — the player recomputes them from order.
+
+### ⑦ How your agent evaluates it
+
+**1. Run `validate()`** — ids unique, every clip file exists, every track is defined.
+
+**2. The three-question probe** — *manifest / no / no*:
+- To reorder scenes, does any **media** file change? (Correct answer: no — only `edl.json`.)
+- Does ripple-deleting a clip make you recompute downstream start times by hand? (Correct answer: no.)
+- After a reorder, do the other clips' ids still point at the right takes? (Correct answer: yes.)
+
+**3. Score it on the 7-point rubric** ([Prompt Validation protocol](./PROMPT_VALIDATION_EN.md)) vs a naive "build me a video timeline editor" prompt.
+
+---
+
+## 3. Form Builder `sequence`
+
+*Product class: form builder · survey tool · quiz maker. Archetype ① Sequence.*
+
+### ① What this pattern is
+
+You're building a **form product** — an ordered set of questions, sometimes branching. The order is the flow. It's a **Sequence** — each field is an independent unit, and a manifest owns question order and visibility. The twist that makes identity non-negotiable: **saved responses reference fields**. Get it right and "reorder questions," "insert a field," "hide a question unless a prior answer is X" are manifest edits, and old responses still line up. Get it wrong — fields addressed by index — and inserting question 2 misaligns every stored response and breaks every "answer to Q4" reference.
+
+**Best for (product classes):**
+- Form & survey builders
+- Quiz makers
+- Onboarding wizards & application flows
+
+*Sweet-spot note:* forms that grow, branch, and collect responses over time; responses keyed by field id survive every reorder.
+
+### ② What the product must keep serving
+
+- "Reorder these questions."
+- "Insert an *email* field before *plan*."
+- "Only show *company size* when *role* is *manager*."
+- "Make *phone* required."
+
+### ③ The effect of our structure
+
+| Product operation | Sequence model | Naive (field = index) |
+|---|---|---|
+| Reorder questions | Reorder ids in `form.json` | Every saved response's field index misaligns |
+| Insert a field | Add one `{id, file}` entry | Renumber; break every "answer to Q4" reference |
+| Conditional visibility | `visibleWhen` references a field **id** | Position math that rots on the next reorder |
+| Rename a field's label | Change the label; id and responses untouched | If label is identity, responses orphan |
+
+### ④ Our prompt
+
+```
+Build the data layer for a form / survey product, so a form stays editable by users and
+AI agents — and old responses stay valid — over its whole life.
+
+Requirements:
+1. Each field is an independent file under fields/ (e.g. email.md) with its type and copy.
+2. form.json owns order and rules: an array of { id, file, required, visibleWhen } — id is
+   a stable string; visibleWhen references another field by id, never by position.
+3. Saved responses are stored keyed by field id, never by question number.
+4. The renderer reads form.json; it hardcodes no order or condition.
+5. Provide ops.ts: reorder(orderedIds), insert(id, file, afterId), setRequired(id, bool),
+   setCondition(id, whenFieldId, equals).
+6. Provide validate(): ids unique; every visibleWhen field id exists; every file exists.
+7. When done, explain: to insert a question, do stored responses remap; to rename a label,
+   what stays stable.
+```
+
+### ⑤ Our structure
+
+```
+form/
+├── form.json
+├── fields/
+│   ├── email.md
+│   ├── role.md
+│   └── company-size.md
+└── Form.tsx
+```
+
+### ⑥ Our manifest
+
+`form.json` owns order and conditions; responses key on the same ids:
+
+```json
+[
+  { "id": "email", "file": "fields/email.md", "required": true },
+  { "id": "role",  "file": "fields/role.md",  "required": true },
+  { "id": "company-size", "file": "fields/company-size.md",
+    "visibleWhen": { "field": "role", "equals": "manager" } }
+]
+```
+
+`company-size` shows based on the answer to the field with id `role` — reorder the form and the condition still holds, because it names a field, not a slot.
+
+### ⑦ How your agent evaluates it
+
+**1. Run `validate()`** — ids unique, every `visibleWhen.field` exists, every file exists.
+
+**2. The three-question probe** — *no / id / no*:
+- Insert a field mid-form — do stored responses remap? (Correct answer: no — keyed by id.)
+- What does a condition reference — a position or an id? (Correct answer: an id.)
+- Rename a field's label — do past responses break? (Correct answer: no.)
+
+**3. Score it on the 7-point rubric** ([Prompt Validation protocol](./PROMPT_VALIDATION_EN.md)) vs a naive "build me a form builder" prompt.
+
+---
+
+## 4. Newsletter Builder `sequence`
+
+*Product class: newsletter builder · transactional-email designer · drip-campaign editor. Archetype ① Sequence.*
+
+### ① What this pattern is
+
+You're building an **email product** — stacked content blocks (header, article, CTA, footer) in order. It's a **Sequence** — each block is an independent unit, and a manifest owns block order and on/off state. Get it right and "reorder blocks," "hide the promo for segment B," "swap the CTA" are manifest edits, and a template is reusable across sends. Get it wrong — all blocks inlined in one HTML blob — and moving the CTA means surgery on a large file, and every variant is a fork you hand-maintain.
+
+**Best for (product classes):**
+- Newsletter builders
+- Transactional-email designers
+- Drip-campaign & landing-section editors
+
+*Sweet-spot note:* templates reused and re-versioned across sends and segments; block reuse is the payoff.
+
+### ② What the product must keep serving
+
+- "Move the *CTA* above the *articles*."
+- "Hide the *promo* block for the returning-customer segment."
+- "Swap the CTA copy and link."
+- "Duplicate this template for the *webinar* variant."
+
+### ③ The effect of our structure
+
+| Product operation | Sequence model | Naive (one HTML blob) |
+|---|---|---|
+| Reorder blocks | Reorder ids in `email.json` | Cut-and-paste inside a large file, easy to break |
+| Hide a block for a segment | `status: "hidden"` — the block stays | Delete the markup; lose it for other sends |
+| Swap a CTA | Edit that one block file | Find-and-replace across the blob |
+| Fork a variant | Copy the manifest, reuse the block files | Copy the whole HTML, now two to maintain |
+
+### ④ Our prompt
+
+```
+Build the data layer for a newsletter / email product, so a template stays editable and
+reusable by users and AI agents over many sends.
+
+Requirements:
+1. Each block is an independent file under blocks/ (e.g. header.md, cta.md).
+2. email.json owns the layout: an array of { id, file, status } — id is a stable string.
+3. status is visible | hidden; hiding a block for a variant keeps the file.
+4. The renderer composes blocks in order into the final email; it inlines no block content.
+5. Provide ops.ts: reorder(orderedIds), hide(id), show(id), swap(idA, idB).
+6. Provide validate(): ids unique; every block file exists.
+7. When done, explain: to reorder blocks, which file changes; to make a variant, what you copy.
+```
+
+### ⑤ Our structure
+
+```
+email/
+├── email.json
+├── blocks/
+│   ├── header.md
+│   ├── article.md
+│   ├── cta.md
+│   └── footer.md
+└── Email.tsx
+```
+
+### ⑥ Our manifest
+
+```json
+[
+  { "id": "header",  "file": "blocks/header.md",  "status": "visible" },
+  { "id": "article", "file": "blocks/article.md", "status": "visible" },
+  { "id": "cta",     "file": "blocks/cta.md",     "status": "visible" },
+  { "id": "promo",   "file": "blocks/promo.md",   "status": "hidden"  }
+]
+```
+
+A variant is a new `email.json` that reuses the same block files in a different order with `promo` shown — no content is copied.
+
+### ⑦ How your agent evaluates it
+
+**1. Run `validate()`** — ids unique, every block file exists.
+
+**2. The three-question probe** — *manifest / yes / no*:
+- To reorder blocks, does any block-content file change? (Correct answer: no — only `email.json`.)
+- Can two variants share the same block files? (Correct answer: yes.)
+- Does hiding the promo for one send remove it from the others? (Correct answer: no.)
+
+**3. Score it on the 7-point rubric** ([Prompt Validation protocol](./PROMPT_VALIDATION_EN.md)) vs a naive "build me an email template builder" prompt.
+
+---
+
+## 5. Doc / Notes App `tree`
+
+*Product class: doc app · wiki / knowledge base · page builder. Archetype ② Tree.*
+
+### ① What this pattern is
+
+You're building a **document product** — pages that nest inside pages, sections that hold sub-sections. The meaning lives in the *nesting*: a page owns its child pages; a heading owns the blocks beneath it. That's a **Tree** — every node has a stable id and one parent, and the path a user sees (`Guide › Setup › Install`) is *derived by walking parents*, never stored.
+
+Get it right and "move this section under that page," "promote a sub-page," "collapse a branch" are each one pointer change. Get it wrong — the path string *is* the identity — and moving one branch rewrites every descendant's address and breaks every link pointing into it.
+
+Same product shape, other domains: **page / site builders** (nested layout), **knowledge bases** (category → article), **file / asset managers** (folders), outline editors.
+
+**Best for (product classes):**
+- Doc & notes apps
+- Wikis & knowledge bases
+- Website / page builders
+- File & asset managers
+
+*Sweet-spot note:* any tree past a few dozen nodes that agents reshape over time. A handful of flat pages doesn't need a tree manifest (§VII).
+
+### ② What the product must keep serving
+
+- "Move the *Billing* section under *Account*."
+- "Promote *Install* to a top-level page."
+- "Collapse the *Legacy* branch — hide it, keep the children."
+- "Reorder the children of *Getting Started*."
+
+### ③ The effect of our structure
+
+| Product operation | Tree model | Naive (path string = id) |
+|---|---|---|
+| Move a subtree | Change one node's `parent` + its slot in `children` | Rewrite the path of every descendant; every inbound link breaks |
+| Promote / reparent | One pointer update | Cascade-rename down the whole branch |
+| Reorder siblings | Reorder ids in the parent's `children[]` | Position drift among siblings |
+| Rename a node | Change `title`; the id and its links are untouched | Rename = new path = broken references |
+| Hide a branch | `status: "hidden"` on the branch root | Delete to hide; lose the subtree |
+
+The breadcrumb, the sidebar tree, and "AI, reorganize these docs" all sit on this — a node's identity is its id, and its location is just a pointer.
+
+### ④ Our prompt
+
+```
+Build the data layer for a nested-document product (pages within pages), editable by
+users and AI agents over its whole life.
+
+Requirements:
+1. Each node is an independent markdown file under nodes/ (e.g. install.md).
+2. tree.json owns the hierarchy: a nodes map of { file, children: string[], status } plus
+   a root array of top-level ids. A node's parent is implied by whose children it is in.
+3. id is a stable semantic string ("install"); the displayed path (Account › Billing) is
+   derived by walking parents at render time, never stored.
+4. status is visible | hidden; hiding a branch keeps its files and children.
+5. The renderer reads tree.json and walks it; it hardcodes no path or nesting.
+6. Provide ops.ts: moveNode(id, newParentId, afterId), reorder(parentId, orderedIds),
+   promote(id), hide(id), show(id).
+7. Provide validate(): every id in any children[] exists as a node; no node is its own
+   ancestor (no cycles); every non-root node appears in exactly one children[].
+8. When done, explain: to move a section, which file changes; to rename a page, what stays stable.
+```
+
+### ⑤ Our structure
+
+```
+docs/
+├── tree.json
+├── nodes/
+│   ├── getting-started.md
+│   ├── install.md
+│   ├── account.md
+│   └── billing.md
+└── DocTree.tsx
+```
+
+### ⑥ Our manifest
+
+`tree.json` holds structure only; the path is never written down:
+
 ```json
 {
-  "featureOrder": ["ai-editor", "collaboration", "analytics", "integrations"],
-  "defaultPersona": "all",
-  "features": {
-    "ai-editor":     { "file": "features/ai-editor.mdx",     "status": "visible" },
-    "collaboration": { "file": "features/collaboration.mdx", "status": "visible" },
-    "analytics":     { "file": "features/analytics.mdx",     "status": "visible" },
-    "integrations":  { "file": "features/integrations.mdx",  "status": "hidden"  }
+  "root": ["getting-started", "account"],
+  "nodes": {
+    "getting-started": { "file": "nodes/getting-started.md", "children": ["install"], "status": "visible" },
+    "install":         { "file": "nodes/install.md",         "children": [],          "status": "visible" },
+    "account":         { "file": "nodes/account.md",         "children": ["billing"], "status": "visible" },
+    "billing":         { "file": "nodes/billing.md",         "children": [],          "status": "hidden"  }
   }
 }
 ```
 
-Frontmatter in each mdx file:
-```mdx
+`Account › Billing` is computed by walking parents, so moving `billing` under a different node can't break a stored path or a link — links point at the id `billing`.
+
+### ⑦ How your agent evaluates it
+
+**1. Run `validate()`** — every child id resolves to a node; no cycles (no node is its own ancestor); every non-root node has exactly one parent.
+
+**2. The three-question probe** — *manifest / zero / no*:
+- To move a section to a new parent, how many **node** files change? (Correct answer: zero — only `tree.json`.)
+- To rename a page's title, does any link pointing at it break? (Correct answer: no — links use the id.)
+- To hide a branch, do its children survive? (Correct answer: yes.)
+
+**3. Score it on the 7-point rubric** ([Prompt Validation protocol](./PROMPT_VALIDATION_EN.md)) vs a naive "build me a doc app" prompt.
+
 ---
-id: ai-editor
-title: AI Editor
-status: visible
-image: ../assets/ai-editor.png
-persona: all
-layout: image-right
----
 
-Edit your content directly with AI, no need to switch tools. Supports natural language instructions and automatically updates the corresponding files.
+## 6. Website / Page Builder `tree`
+
+*Product class: website builder · page / layout editor · visual app builder. Archetype ② Tree.*
+
+### ① What this pattern is
+
+You're building a **visual builder** — sections contain rows, rows contain columns, columns contain blocks. The meaning is **containment**: a node's parent is its layout container. It's a **Tree** — every element has a stable id and a parent, and its render path is derived. Get it right and "move this block into that column," "wrap these in a container," "reorder sections" are pointer edits. Get it wrong — elements addressed by a DOM index path (`section[1].row[0].col[2]`) — and dragging one block reindexes its siblings and detaches every style and interaction bound to the old path.
+
+**Best for (product classes):**
+- Website & page builders
+- Email-layout editors
+- Visual app / prototype builders
+
+*Sweet-spot note:* layouts with real nesting that get rearranged; a single flat section doesn't need a tree.
+
+### ② What the product must keep serving
+
+- "Move this button into the hero column."
+- "Wrap these three cards in a new container."
+- "Reorder: put the pricing section above features."
+- "Hide this section on mobile."
+
+### ③ The effect of our structure
+
+| Product operation | Tree model | Naive (DOM index path = id) |
+|---|---|---|
+| Move a block | Change its `parent` + slot | Reindex every sibling; styles bound to the old path break |
+| Wrap a selection | Insert a container node, reparent the selection | Rebuild the index path for everything below |
+| Reorder sections | Reorder ids in `root` | Position drift; responsive rules follow the wrong node |
+| Hide responsively | `status` / `hiddenOn` by id | Delete-and-restore, losing nested content |
+
+### ④ Our prompt
+
 ```
-
-**3-Dimension Evaluation:**
-
-| Dimension | Design choice | Score |
-|-----------|--------------|-------|
-| Human edits | IDs like `"ai-editor"`, `"collaboration"` are semantic; frontmatter fields like `persona` and `layout` are immediately readable when opening any mdx file | ✅ |
-| Algorithm edits | `featureOrder` stores only IDs; adding/hiding/reordering feature blocks doesn't affect other blocks' files; O(1) lookup via `features` object | ✅ |
-| Model reads | Editing a single feature's description only requires reading one `.mdx` file; changing display order only requires reading the manifest — two operations don't depend on each other | ✅ |
-
-**Claude Code Prompt:**
-```
-Implement a product feature page that displays a list of the product's core features.
-
-This page will be continuously updated by PMs and AI agents — adding new features, reordering, filtering by user persona — please design a file structure suited for long-term editing.
+Build the data layer for a visual page builder, editable by users and AI agents over its
+whole life.
 
 Requirements:
-
-1. One independent mdx file per feature, placed in the features/ directory, with frontmatter containing:
-   - id: string (stable unique id, e.g. "ai-editor")
-   - title: string
-   - status: "visible" | "hidden"
-   - image: string (relative path pointing to assets/)
-   - persona: "all" | "developer" | "pm" | "ops" (for filtering by role)
-   - layout: "image-right" | "image-left" | "fullwidth"
-
-2. The mdx body is the detailed description of the feature, supporting Markdown format
-
-3. Create manifest.json:
-   - featureOrder: string[] (controls render order)
-   - defaultPersona: string
-   - features object: key is id, value contains file and status
-
-4. FeaturePage.tsx:
-   - Accepts an optional persona prop for filtering
-   - Reads manifest, renders in featureOrder order
-   - Skips features with status "hidden"
-   - Filters by persona ("all" features are visible to all personas)
-   - Selects different display templates based on layout
-
-5. Create ops.ts:
-   - addFeature(feature: FeatureMeta, mdxContent: string): void
-     Creates the mdx file, appends to the end of manifest featureOrder
-   - moveFeature(id: string, afterId: string | null): void
-   - hideFeature(id: string): void
-   - showFeature(id: string): void
-   - setPersona(id: string, persona: string): void
-     Modifies the persona field of a specific feature
-   - validateManifest(): ValidationResult
-     Check id uniqueness, file existence, all ids in featureOrder have a corresponding feature config,
-     and image files referenced in assets exist
-
-6. When done, explain:
-   - What files to create and what configs to change when adding a new feature
-   - Which field to change if I want to show a feature only to "developer" users
+1. Each element is a node under blocks/ (e.g. hero.json) holding its type and props.
+2. tree.json owns layout: a nodes map of { file, children: string[], status } and a root
+   array. A node's parent is whoever lists it in children.
+3. id is a stable string; the render path is derived by walking parents, never stored.
+4. status is visible | hidden (plus optional hiddenOn breakpoints); hiding keeps children.
+5. The renderer walks tree.json; components read their own props file and hardcode no path.
+6. Provide ops.ts: moveNode(id, newParentId, afterId), wrap(ids, containerType),
+   reorder(parentId, orderedIds), hide(id).
+7. Provide validate(): every child id exists; no cycles; every non-root node has one parent.
+8. When done, explain: to move a block, which files change; to reorder sections, which one file.
 ```
 
----
+### ⑤ Our structure
 
-## 3. Campaign / Event Page `content-section`
-
-**Best for:**
-- Product launch event pages
-- In-person meetups / conferences
-- Annual summits or hackathons
-- Time-limited promotional pages
-
-**Most likely future edits:**
-- Update hero countdown and date copy
-- Reorder agenda items
-- Add or replace speaker information
-- Switch CTA after the event ends (from "Register Now" to "Watch Replay")
-
-**File structure:**
 ```
-event-page/
-├── manifest.json
-├── content/
-│   ├── hero.md
-│   └── closing-cta.md
-├── agenda/
-│   ├── keynote.json
-│   ├── panel-discussion.json
-│   ├── workshop-a.json
-│   └── workshop-b.json
-├── speakers/
-│   ├── jane-doe.json
-│   ├── john-smith.json
-│   └── emily-chen.json
-├── ops.ts
-└── EventPage.tsx
+site/
+├── tree.json
+├── blocks/
+│   ├── hero.json
+│   ├── features.json
+│   └── pricing.json
+└── Renderer.tsx
 ```
 
-**Manifest example:**
+### ⑥ Our manifest
+
 ```json
 {
-  "eventMeta": {
-    "name": "Product Summit 2026",
-    "date": "2026-09-15",
-    "location": "Shanghai · World Expo Center",
-    "status": "upcoming"
-  },
-  "sections": {
-    "hero":        { "file": "content/hero.md",        "status": "visible" },
-    "agenda":      { "type": "agenda-list",            "status": "visible" },
-    "speakers":    { "type": "speaker-grid",           "status": "visible" },
-    "closing-cta": { "file": "content/closing-cta.md", "status": "visible" }
-  },
-  "sequence": ["hero", "speakers", "agenda", "closing-cta"],
-  "agendaOrder": ["keynote", "panel-discussion", "workshop-a", "workshop-b"],
-  "speakerOrder": ["jane-doe", "john-smith", "emily-chen"]
-}
-```
-
-**3-Dimension Evaluation:**
-
-| Dimension | Design choice | Score |
-|-----------|--------------|-------|
-| Human edits | Speaker IDs like `"jane-doe"` and agenda IDs like `"keynote"` are semantic; each speaker/agenda item has its own file — open the file to edit directly | ✅ |
-| Algorithm edits | `speakerOrder` and `agendaOrder` control ordering independently without interfering; `agenda[].speaker` is a foreign key reference that validate can check | ✅ |
-| Model reads | Adding a speaker only requires creating `speakers/new-speaker.json` + updating `speakerOrder`; no need to read all other speaker files | ✅ |
-
-
-**Claude Code Prompt:**
-```
-Implement a campaign / event page to display details of an in-person tech event.
-
-This page will be frequently updated during event preparation (adding speakers, updating the agenda, changing CTAs). Please design a file structure that allows each part to be edited independently.
-
-Requirements:
-
-1. Page structure: hero, speakers grid, agenda timeline, closing CTA — order controlled by manifest
-
-2. Copy-heavy content (hero, closing-cta) goes in md files:
-   - content/hero.md: includes event name, date, location, main headline, subheadline
-   - content/closing-cta.md: includes CTA copy and button text
-
-3. Each speaker has an independent json file in the speakers/ directory:
-   {
-     "id": "jane-doe",
-     "name": "Jane Doe",
-     "title": "CTO @ Acme Corp",
-     "bio": "...",
-     "avatar": "assets/speakers/jane-doe.jpg",
-     "status": "confirmed"
-   }
-
-4. Each agenda item has an independent json file in the agenda/ directory:
-   {
-     "id": "keynote",
-     "title": "Opening Keynote",
-     "time": "10:00-10:45",
-     "speaker": "jane-doe",
-     "room": "Main Hall",
-     "description": "...",
-     "status": "confirmed"
-   }
-
-5. manifest.json manages:
-   - eventMeta (basic event info and status)
-   - sections object (config and status for each section)
-   - sequence array (section render order)
-   - agendaOrder array (agenda display order)
-   - speakerOrder array (speaker display order)
-
-6. EventPage.tsx:
-   - Reads manifest, renders each section by sequence
-   - Speaker grid reads corresponding json by speakerOrder
-   - Agenda timeline reads corresponding json by agendaOrder
-   - Does not render hidden sections
-
-7. Create ops.ts:
-   - addSpeaker(speaker: SpeakerData): void
-   - moveSpeaker(id: string, afterId: string | null): void
-   - addAgendaItem(item: AgendaData): void
-   - moveAgendaItem(id: string, afterId: string | null): void
-   - hideSection(id: string): void / showSection(id: string): void
-   - updateEventStatus(status: "upcoming" | "live" | "ended"): void
-   - validateManifest(): ValidationResult
-     Check: speaker ids unique, speaker field in agenda items references existing speaker ids,
-     all file paths exist, all ids in sequence exist in sections
-
-8. When done, explain:
-   - What steps to take to add a new speaker
-   - If the event has ended and I want to change the CTA to "Watch Replay", which file should I edit
-```
-
----
-
-## Collection
-
----
-
-## 4. Blog / Article Index `collection`
-
-**Best for:**
-- Tech blog / product blog homepage
-- Product changelog
-- Content operations site article lists
-- Newsletter archive pages
-
-**Most likely future edits:**
-- Pin a specific article (featured)
-- Edit article categories or tags
-- Reorder recommended articles on the homepage
-- Toggle article published status (draft / published)
-
-**File structure:**
-```
-blog/
-├── manifest.json
-├── posts/
-│   ├── ai-editing-101.mdx
-│   ├── product-update-v2.mdx
-│   ├── case-study-acme.mdx
-│   └── draft-future-roadmap.mdx
-├── ops.ts
-└── BlogIndex.tsx
-```
-
-**Manifest example:**
-```json
-{
-  "featuredOrder": ["ai-editing-101", "case-study-acme"],
-  "defaultSort": "publishedAt-desc",
-  "categories": ["product", "engineering", "case-study"],
-  "posts": {
-    "ai-editing-101":       { "file": "posts/ai-editing-101.mdx",       "status": "published" },
-    "product-update-v2":    { "file": "posts/product-update-v2.mdx",    "status": "published" },
-    "case-study-acme":      { "file": "posts/case-study-acme.mdx",      "status": "published" },
-    "draft-future-roadmap": { "file": "posts/draft-future-roadmap.mdx", "status": "draft"     }
+  "root": ["hero", "features", "pricing"],
+  "nodes": {
+    "hero":     { "file": "blocks/hero.json",     "children": ["hero-cta"], "status": "visible" },
+    "hero-cta": { "file": "blocks/hero-cta.json", "children": [],           "status": "visible" },
+    "features": { "file": "blocks/features.json", "children": [],           "status": "visible" },
+    "pricing":  { "file": "blocks/pricing.json",  "children": [],           "status": "hidden"  }
   }
 }
 ```
 
-Frontmatter in each article:
-```mdx
+Drag `hero-cta` into `features` and only its parent pointer changes — its props file and its own id stay put.
+
+### ⑦ How your agent evaluates it
+
+**1. Run `validate()`** — every child id exists, no cycles, one parent per non-root node.
+
+**2. The three-question probe** — *pointer / zero / no*:
+- To move a block to another container, what changes — a pointer or an index path? (Correct answer: a pointer.)
+- How many **block** files change? (Correct answer: zero — only `tree.json`.)
+- Does reordering sections detach a section's responsive rules? (Correct answer: no — rules key on id.)
+
+**3. Score it on the 7-point rubric** ([Prompt Validation protocol](./PROMPT_VALIDATION_EN.md)) vs a naive "build me a drag-and-drop page builder" prompt.
+
 ---
-id: ai-editing-101
-title: "AI Editing 101: Let an Agent Edit Your UI"
-publishedAt: 2026-05-01
-author: Jane Doe
-category: engineering
-tags: [ai, editing, agent]
-status: published
-excerpt: Learn how to design UI file structures that are easy for AI agents to edit continuously.
-coverImage: ../assets/ai-editing-101-cover.jpg
----
+
+## 7. Wiki / Knowledge Base `tree`
+
+*Product class: wiki · knowledge base · help center. Archetype ② Tree.*
+
+### ① What this pattern is
+
+You're building a **knowledge product** — categories contain sub-categories contain articles. The meaning is **membership**: an article's breadcrumb and URL come from where it sits. It's a **Tree** — categories and articles are nodes with stable ids; the path is derived. Get it right and "move an article to another category," "merge two categories," "archive a section" are pointer edits. Get it wrong — the category stored as a string on each article — and renaming a category orphans every article that named it and breaks every URL.
+
+**Best for (product classes):**
+- Wikis & internal knowledge bases
+- Help centers & support portals
+- Documentation sites
+
+*Sweet-spot note:* knowledge that grows to dozens–hundreds of articles and gets reorganized; archiving-not-deleting keeps history clean.
+
+### ② What the product must keep serving
+
+- "Move this article from *Billing* to *Account*."
+- "Reorder the top-level categories."
+- "Archive the outdated *v1 API* section — keep the articles."
+- "Split *Guides* into *Beginner* and *Advanced*."
+
+### ③ The effect of our structure
+
+| Product operation | Tree model | Naive (category string on article) |
+|---|---|---|
+| Move an article | Change its slot in the category's `children` | Rewrite the article's category + its URL |
+| Rename a category | Change `title`; the id and links are untouched | Every article naming the old string breaks |
+| Merge / split categories | Repoint children | Re-tag every affected article by hand |
+| Archive a section | `status: "archived"` on the node | Delete to hide; lose the articles |
+
+### ④ Our prompt
+
 ```
-
-**3-Dimension Evaluation:**
-
-| Dimension | Design choice | Score |
-|-----------|--------------|-------|
-| Human edits | IDs use slug format (`"ai-editing-101"`); frontmatter fields are directly readable and writable; `featuredOrder` array intuitively shows which posts are featured | ✅ |
-| Algorithm edits | `featuredOrder` stores only IDs; adjusting featured order only changes this one array; `posts` object is O(1) lookup; status changes don't affect other post files | ✅ |
-| Model reads | Editing post content only requires reading that one `.mdx` file; adjusting featured order only requires reading the manifest | ✅ |
-
-
-**Claude Code Prompt:**
-```
-Implement a blog / article index page that lists all articles, with support for featured pinning, category filtering, and draft status management.
-
-This blog will be continuously updated with articles frequently added, removed, reordered, and toggled in status. Please design a file structure suited for long-term maintenance.
+Build the data layer for a knowledge-base product, editable by users and AI agents over
+its whole life.
 
 Requirements:
-
-1. One independent mdx file per article, placed in the posts/ directory, with frontmatter containing:
-   - id: string (stable unique id, recommend slug format like "ai-editing-101")
-   - title: string
-   - publishedAt: string (ISO format date)
-   - author: string
-   - category: string
-   - tags: string[]
-   - status: "published" | "draft" | "archived"
-   - excerpt: string (used for list page summary)
-   - coverImage: string (optional, relative path)
-
-2. Create manifest.json:
-   - featuredOrder: string[] (list of ids for homepage featured articles, controls display order)
-   - defaultSort: "publishedAt-desc" | "publishedAt-asc" (default sort for non-featured articles)
-   - categories: string[] (list of all valid category ids)
-   - posts object: key is id, value contains file and status (kept in sync with frontmatter)
-
-3. BlogIndex.tsx:
-   - Reads all published articles from manifest
-   - Shows articles in featuredOrder first (in order)
-   - Remaining articles sorted by defaultSort
-   - Supports category prop for filtering
-   - Draft and archived articles do not appear in the list
-
-4. Create ops.ts:
-   - addPost(meta: PostMeta, content: string): void
-     Creates mdx file, updates manifest posts object
-   - publishPost(id: string): void
-     Set status to published (sync manifest and frontmatter)
-   - archivePost(id: string): void
-   - featurePost(id: string, position?: number): void
-     Add to featuredOrder, position is insertion index (default end)
-   - unfeaturePost(id: string): void
-     Remove from featuredOrder
-   - reorderFeatured(orderedIds: string[]): void
-     Replace featuredOrder wholesale
-   - validateManifest(): ValidationResult
-     Check: post ids unique, file paths in manifest exist,
-     all ids in featuredOrder are in posts,
-     articles in featuredOrder have status "published"
-
-5. When done, explain:
-   - What files to create and what configs to change when adding a new article
-   - If I want to pin an article as featured, which function to call or which field to change
+1. Each node is a file under nodes/: articles carry a body; categories are containers.
+2. tree.json owns the hierarchy: a nodes map of { kind: "category"|"article", file?,
+   children: string[], status } plus a root array. Parent is implied by children.
+3. id is a stable slug; the breadcrumb and URL are derived from the path, never stored.
+4. status is visible | archived; archiving keeps files and children.
+5. Provide ops.ts: moveNode(id, newParentId, afterId), reorder(parentId, orderedIds),
+   archive(id), restore(id).
+6. Provide validate(): every child id exists; kind rules hold (articles have no children);
+   no cycles.
+7. When done, explain: to move an article, which file changes; to rename a category, what stays.
 ```
 
----
+### ⑤ Our structure
 
-## 5. Case Studies Page `collection`
-
-**Best for:**
-- Customer success case showcase pages
-- Industry solution pages (organized by industry)
-- Partner story pages
-- ROI / data-driven success stories
-
-**Most likely future edits:**
-- Add a new customer case
-- Reorder featured cases on the homepage
-- Update KPI data for a specific case
-- Filter display by industry or product line
-
-**File structure:**
 ```
-case-studies/
-├── manifest.json
-├── cases/
-│   ├── acme-corp.mdx
-│   ├── globex-inc.mdx
-│   └── initech.mdx
-├── assets/
-│   ├── acme-corp-logo.svg
-│   └── globex-inc-logo.svg
-├── ops.ts
-└── CaseStudiesPage.tsx
+kb/
+├── tree.json
+├── nodes/
+│   ├── account.md
+│   ├── billing.md
+│   └── reset-password.md
+└── KnowledgeBase.tsx
 ```
 
-**Manifest example:**
+### ⑥ Our manifest
+
 ```json
 {
-  "featuredOrder": ["acme-corp", "globex-inc"],
-  "industries": ["fintech", "saas", "ecommerce", "healthcare"],
-  "cases": {
-    "acme-corp":  { "file": "cases/acme-corp.mdx",  "status": "visible" },
-    "globex-inc": { "file": "cases/globex-inc.mdx", "status": "visible" },
-    "initech":    { "file": "cases/initech.mdx",    "status": "hidden"  }
+  "root": ["account"],
+  "nodes": {
+    "account":        { "kind": "category", "children": ["billing", "reset-password"], "status": "visible" },
+    "billing":        { "kind": "article", "file": "nodes/billing.md",        "children": [], "status": "visible" },
+    "reset-password": { "kind": "article", "file": "nodes/reset-password.md",  "children": [], "status": "archived" }
   }
 }
 ```
 
-Frontmatter in each case:
-```mdx
+Rename *Account* and every article under it keeps its id and URL — the label changed, the identity didn't.
+
+### ⑦ How your agent evaluates it
+
+**1. Run `validate()`** — every child id exists; articles hold no children; no cycles.
+
+**2. The three-question probe** — *pointer / no / yes*:
+- To move an article, what changes — its category string or a pointer? (Correct answer: a pointer.)
+- Does renaming a category break its articles' URLs? (Correct answer: no.)
+- Does archiving a section keep its articles recoverable? (Correct answer: yes.)
+
+**3. Score it on the 7-point rubric** ([Prompt Validation protocol](./PROMPT_VALIDATION_EN.md)) vs a naive "build me a help center" prompt.
+
 ---
-id: acme-corp
-company: Acme Corp
-industry: fintech
-logo: ../assets/acme-corp-logo.svg
-heroImage: ../assets/acme-corp-hero.jpg
-quote: "This product tripled our efficiency."
-quotePerson: Jane Doe, CTO
-status: visible
-kpis:
-  - metric: Efficiency gain
-    value: "300%"
-  - metric: Headcount saved
-    value: "40 person-months"
-  - metric: ROI
-    value: "18 months"
-products: ["ai-editor", "collaboration"]
----
+
+## 8. File / Asset Manager `tree`
+
+*Product class: file manager · digital-asset manager · media library. Archetype ② Tree.*
+
+### ① What this pattern is
+
+You're building a **file product** — folders within folders holding assets. The meaning is **containment**, and everything else (share links, references from other apps) points *into* the tree. It's a **Tree** — folders are nodes, assets are leaves, and the full path is derived. Get it right and "move a folder," "rename a folder," "share a subtree" are pointer edits. Get it wrong — the full path *is* the key — and moving a folder rewrites every child's key and breaks every share link and inbound reference.
+
+**Best for (product classes):**
+- File managers & cloud drives
+- Digital-asset managers
+- Media & photo libraries
+
+*Sweet-spot note:* stores that get reorganized while links point into them; stable ids are what keep shares alive across a move.
+
+### ② What the product must keep serving
+
+- "Move the *2024* folder under *Archive*."
+- "Rename *Drafts* to *Working* — keep every share link."
+- "Tag these assets *approved*; hide the rejected ones."
+- "Restore the folder I moved yesterday."
+
+### ③ The effect of our structure
+
+| Product operation | Tree model | Naive (full path = key) |
+|---|---|---|
+| Move a folder | Change its `parent` pointer | Rewrite every descendant's key; break every share link |
+| Rename a folder | Change `name`; id and links untouched | New path = every inbound reference breaks |
+| Tag / hide assets | `status` / `tags` by id | Position-based flags rot on reorganize |
+| Restore a move | Repoint the parent back | Reconstruct paths from memory |
+
+### ④ Our prompt
+
 ```
-
-**3-Dimension Evaluation:**
-
-| Dimension | Design choice | Score |
-|-----------|--------------|-------|
-| Human edits | IDs use company slugs (`"acme-corp"`); frontmatter fields like `kpis` and `quote` are semantically clear; `featuredOrder` is immediately understandable | ✅ |
-| Algorithm edits | `featuredOrder` and `cases` object are separated; hiding a case only changes `status` — doesn't affect other case files; O(1) lookup | ✅ |
-| Model reads | Updating a case's KPI data only requires reading `cases/acme-corp.mdx`; adjusting featured ordering only reads the manifest | ✅ |
-
-
-**Claude Code Prompt:**
-```
-Implement a case studies showcase page that lists customer success cases, with support for industry filtering and homepage featured ordering.
-
-This page will be continuously updated as the customer base grows. Each case needs to be independently editable. Please design an appropriate file structure.
+Build the data layer for a file / asset manager, editable by users and AI agents over its
+whole life, where external share links must survive reorganizes.
 
 Requirements:
-
-1. One independent mdx file per case, placed in the cases/ directory, with frontmatter containing:
-   - id: string (stable unique id, recommend company slug like "acme-corp")
-   - company: string
-   - industry: string (corresponds to the industries list in manifest)
-   - logo: string (relative path)
-   - heroImage: string (relative path, optional)
-   - quote: string (customer testimonial)
-   - quotePerson: string (attribution, format: Name, Title)
-   - status: "visible" | "hidden"
-   - kpis: Array<{ metric: string, value: string }> (key metrics, 2-4 items)
-   - products: string[] (which product lines were used, optional)
-
-   The mdx body is the detailed case story, and can include challenges, solutions, and results
-
-2. Create manifest.json:
-   - featuredOrder: string[] (featured cases shown at the front of the list, in order)
-   - industries: string[] (all valid industry categories)
-   - cases object: key is id, value contains file and status
-
-3. CaseStudiesPage.tsx:
-   - Shows featuredOrder cases first (large card style)
-   - Remaining visible cases displayed in a grid
-   - Supports industry prop for filtering
-   - Hidden cases are not displayed
-   - Each case card shows: logo, company, quote, kpis (first 2)
-
-4. Create ops.ts:
-   - addCase(meta: CaseMeta, content: string): void
-   - hideCase(id: string): void / showCase(id: string): void
-   - featureCase(id: string, position?: number): void
-   - unfeatureCase(id: string): void
-   - reorderFeatured(orderedIds: string[]): void
-   - validateManifest(): ValidationResult
-     Check: ids unique, file paths exist, logo and heroImage files exist,
-     ids in featuredOrder are in cases and have status "visible",
-     industry values are in the manifest industries list
-
-5. When done, explain:
-   - The full steps to add a new customer case
-   - If I want to update the KPI data for a specific case, which file and which field to change
+1. Each node is an entry in tree.json: folders are containers, assets reference a stored
+   blob via a stable id (never the path).
+2. tree.json owns the hierarchy: a nodes map of { kind: "folder"|"asset", name, ref?,
+   children: string[], status } plus a root array. Parent is implied by children.
+3. The displayed path is derived by walking parents; share links point at a node id.
+4. status is visible | hidden; tags are keyed by node id.
+5. Provide ops.ts: moveNode(id, newParentId), rename(id, name), tag(id, tags), hide(id).
+6. Provide validate(): every child id exists; no cycles; every asset ref resolves.
+7. When done, explain: to move a folder, what breaks (nothing external); to rename, what stays.
 ```
 
----
+### ⑤ Our structure
 
-## 6. Help Center `collection`
-
-**Best for:**
-- Product documentation / help center
-- FAQ knowledge base
-- API documentation entry page
-- Support center
-
-**Most likely future edits:**
-- Add or update article content
-- Adjust article categories and assignments
-- Reorder category display order
-- Take down outdated articles (archived rather than deleted)
-
-**File structure:**
 ```
-help-center/
-├── manifest.json
-├── categories.json
-├── articles/
-│   ├── getting-started/
-│   │   ├── quick-start.md
-│   │   └── install-guide.md
-│   ├── account/
-│   │   ├── reset-password.md
-│   │   └── billing-faq.md
-│   └── advanced/
-│       └── api-usage.md
-├── ops.ts
-└── HelpCenter.tsx
+drive/
+├── tree.json
+├── blobs/
+│   ├── a1b2.bin
+│   └── c3d4.bin
+└── FileManager.tsx
 ```
 
-**Manifest example:**
+### ⑥ Our manifest
+
 ```json
 {
-  "categoryOrder": ["getting-started", "account", "advanced"],
-  "articles": {
-    "quick-start":      { "file": "articles/getting-started/quick-start.md",  "category": "getting-started", "status": "published" },
-    "install-guide":    { "file": "articles/getting-started/install-guide.md", "category": "getting-started", "status": "published" },
-    "reset-password":   { "file": "articles/account/reset-password.md",        "category": "account",         "status": "published" },
-    "billing-faq":      { "file": "articles/account/billing-faq.md",           "category": "account",         "status": "published" },
-    "api-usage":        { "file": "articles/advanced/api-usage.md",            "category": "advanced",        "status": "published" }
+  "root": ["projects"],
+  "nodes": {
+    "projects": { "kind": "folder", "name": "Projects", "children": ["logo", "deck"], "status": "visible" },
+    "logo":     { "kind": "asset", "name": "logo.svg", "ref": "blobs/a1b2.bin", "children": [], "status": "visible" },
+    "deck":     { "kind": "asset", "name": "deck.pdf", "ref": "blobs/c3d4.bin", "children": [], "status": "hidden" }
   }
 }
 ```
 
-**3-Dimension Evaluation:**
+A share link points at the node id `logo`; move or rename its folder and the link still resolves — the id never moved.
 
-| Dimension | Design choice | Score |
-|-----------|--------------|-------|
-| Human edits | Article IDs use semantic slugs (`"quick-start"`, `"billing-faq"`); category structure is centrally managed in `categories.json` — immediately legible | ✅ |
-| Algorithm edits | `categoryOrder` controls display order; article category membership is a foreign key reference; validate can check category referential integrity | ✅ |
-| Model reads | Editing an article's content only requires reading that one `.md` file; adjusting category order only requires reading manifest + `categories.json` | ✅ |
+### ⑦ How your agent evaluates it
 
+**1. Run `validate()`** — every child id exists, no cycles, every asset `ref` resolves.
 
-**Claude Code Prompt:**
+**2. The three-question probe** — *pointer / yes / no*:
+- To move a folder, what changes — a pointer or every descendant's key? (Correct answer: a pointer.)
+- Does a share link survive a folder rename? (Correct answer: yes.)
+- Does moving a folder rewrite its children's stored ids? (Correct answer: no.)
+
+**3. Score it on the 7-point rubric** ([Prompt Validation protocol](./PROMPT_VALIDATION_EN.md)) vs a naive "build me a file manager" prompt.
+
+---
+
+## 9. Automation Builder `graph`
+
+*Product class: automation builder · agent orchestrator · data-pipeline tool. Archetype ③ Graph.*
+
+### ① What this pattern is
+
+You're building an **automation product** — users wire triggers to actions: *when a form is submitted → create a ticket → post a message.* The meaning lives in the **connections between steps**, not their order on a canvas. That's a **Graph**: nodes with stable ids, and edges that reference those ids.
+
+Get it right and "insert a step in the middle," "rewire a branch," "delete a node" each touch only the edges involved. Get it wrong — steps connected by array index — and inserting one node silently rewires every connection after it. This is the archetype where `validate` earns its keep: an edge to a node that no longer exists is a dangling foreign key.
+
+Same product shape, other domains: **agent / LLM-flow orchestrators**, **data pipelines** (models + dependencies), **state machines**, infra-as-code (resources referencing resources).
+
+**Best for (product classes):**
+- Automation / workflow builders
+- Agent & LLM-flow orchestrators
+- Data-pipeline / transform tools
+- State machines
+
+*Sweet-spot note:* graphs of ~10+ nodes edited over time. A two-step flow is fine hardcoded; the manifest pays off once branches and references multiply.
+
+### ② What the product must keep serving
+
+- "Insert an *approval* step between *submit* and *create-ticket*."
+- "Route the *rejected* branch to *notify-owner* instead."
+- "Delete the *legacy-webhook* node."
+- "Disable this node without removing its connections."
+
+### ③ The effect of our structure
+
+| Product operation | Graph model | Naive (edges by node index) |
+|---|---|---|
+| Insert a node mid-flow | Add the node + two edges; every other edge is untouched | Every downstream index shifts; edges point at the wrong nodes |
+| Rewire a branch | Change one edge's `to` | Recompute indices by hand |
+| Delete a node | Remove the node + its edges; `validate` flags any dangling edge | Silent dangling connections, discovered at runtime |
+| Disable a node | `status: "disabled"`; edges stay in place | Delete to disable; lose the wiring |
+
+The canvas, the "test run," and "AI, add an approval step" all ride on this — because a connection names its endpoints by id, not by where they sit.
+
+### ④ Our prompt
+
 ```
-Implement a help center page that displays a categorized list of help articles, with support for keyword search and article status management.
-
-This help center will continuously grow with new articles and category adjustments. Please design a file structure suited for long-term maintenance.
+Build the data layer for an automation / workflow product, editable by users and AI
+agents over its whole life.
 
 Requirements:
-
-1. One independent md file per article, placed in the corresponding category subdirectory, with YAML frontmatter at the top:
-   - id: string (stable unique id)
-   - title: string
-   - category: string (corresponds to a category id in categories.json)
-   - status: "published" | "draft" | "archived"
-   - updatedAt: string (last updated date)
-   - keywords: string[] (keywords for search)
-   - relatedArticles: string[] (list of related article ids, optional)
-
-2. Create categories.json defining all categories:
-   [
-     { "id": "getting-started", "label": "Getting Started", "description": "...", "icon": "rocket" },
-     { "id": "account",         "label": "Account & Billing", "description": "...", "icon": "user" },
-     { "id": "advanced",        "label": "Advanced Usage",  "description": "...", "icon": "code" }
-   ]
-
-3. Create manifest.json:
-   - categoryOrder: string[] (category display order)
-   - articles object: key is id, value contains file, category, status
-
-4. HelpCenter.tsx:
-   - Reads manifest and categories.json
-   - Shows category list in categoryOrder order
-   - Shows published articles under each category
-   - Supports keyword search (matches title and keywords)
-   - Archived / draft articles do not appear in the list
-   - Supports clicking an article to show details (reads md file content)
-
-5. Create ops.ts:
-   - addArticle(meta: ArticleMeta, content: string): void
-     Creates md file (in the corresponding category subdirectory), updates manifest
-   - publishArticle(id: string): void
-   - archiveArticle(id: string): void
-   - moveToCategory(id: string, categoryId: string): void
-     Updates manifest and moves the file
-   - addCategory(category: CategoryDef, afterId?: string): void
-   - reorderCategories(orderedIds: string[]): void
-   - validateManifest(): ValidationResult
-     Check: article ids unique, file paths exist, category values are in categories.json,
-     all ids referenced in relatedArticles exist, category ids unique
-
-6. When done, explain:
-   - What steps to add a new article to the "Advanced Usage" category
-   - Which file to find if I want to edit article content
-   - Which files to change if I want to add a new category
+1. Each node is an independent file under nodes/ (e.g. on-submit.json) holding its
+   type and config.
+2. graph.json owns the wiring: a nodes array of ids, and an edges array of
+   { from, to, label } — from/to are node ids, never indices.
+3. id is a stable semantic string ("create-ticket"); adding or removing nodes never
+   renumbers anything.
+4. status is enabled | disabled; disabling a node keeps its edges.
+5. The runner reads graph.json and traverses edges; it hardcodes no order.
+6. Provide ops.ts: addNode(id, file), connect(fromId, toId, label), disconnect(fromId, toId),
+   rewire(fromId, newToId), disable(id), enable(id).
+7. Provide validate(): every edge.from and edge.to is a defined node (no dangling edges);
+   no orphan nodes; every node is reachable from a trigger.
+8. When done, explain: to insert a step mid-flow, which edges change; to delete a node,
+   what validate catches.
 ```
 
----
+### ⑤ Our structure
 
-## Config-Driven
-
----
-
-## 7. Pricing Page `config-driven`
-
-**Best for:**
-- SaaS product pricing pages
-- Plan comparison tables
-- Enterprise / open-source edition comparisons
-- Billing cycle toggle (annual / monthly)
-
-**Most likely future edits:**
-- Adjust the price of a specific plan
-- Add or hide a feature row
-- Adjust the "recommended plan" highlight
-- Add an enterprise custom plan
-
-**File structure:**
 ```
-pricing/
-├── manifest.json
-├── plans/
-│   ├── free.json
-│   ├── pro.json
-│   └── enterprise.json
-├── features.json
-├── ops.ts
-└── PricingPage.tsx
+flow/
+├── graph.json
+├── nodes/
+│   ├── on-submit.json
+│   ├── create-ticket.json
+│   └── post-message.json
+└── FlowCanvas.tsx
 ```
 
-**Manifest example:**
+### ⑥ Our manifest
+
+`graph.json` holds the wiring; edges reference node ids:
+
 ```json
 {
-  "planOrder": ["free", "pro", "enterprise"],
-  "highlightedPlan": "pro",
-  "billingCycles": ["monthly", "annually"],
-  "defaultCycle": "annually",
-  "plans": {
-    "free":       { "file": "plans/free.json",       "status": "visible" },
-    "pro":        { "file": "plans/pro.json",         "status": "visible" },
-    "enterprise": { "file": "plans/enterprise.json",  "status": "visible" }
-  }
-}
-```
-
-Each plan json:
-```json
-{
-  "id": "pro",
-  "name": "Pro",
-  "description": "Great for growing teams",
-  "pricing": {
-    "monthly": { "amount": 49, "currency": "USD", "unit": "/ user / month" },
-    "annually": { "amount": 39, "currency": "USD", "unit": "/ user / month", "note": "billed annually" }
-  },
-  "cta": { "label": "Start free 14-day trial", "href": "/signup?plan=pro" },
-  "features": {
-    "seats":        true,
-    "ai-editor":    true,
-    "analytics":    "limited",
-    "sso":          false,
-    "priority-support": false
-  }
-}
-```
-
-**3-Dimension Evaluation:**
-
-| Dimension | Design choice | Score |
-|-----------|--------------|-------|
-| Human edits | Plan IDs are `"free"`, `"pro"`, `"enterprise"`; `features.json` centrally defines all feature rows so changing a feature name only requires one edit | ✅ |
-| Algorithm edits | `planOrder` stores only IDs; `highlightedPlan` is an independent field (not positional logic); feature IDs are `primary_key` — plan files use feature IDs as object keys | ✅ |
-| Model reads | Changing Pro plan price only requires reading `plans/pro.json`; adding a new feature row only changes `features.json` and relevant plan files | ✅ |
-
-
-**Claude Code Prompt:**
-```
-Implement a pricing page that displays a plan comparison table, with support for monthly/annual price toggling and a highlighted recommended plan.
-
-This pricing page will be frequently adjusted as the product evolves — changing prices, adding feature rows, switching the recommended plan. Please design a file structure that allows each plan to be edited independently.
-
-Requirements:
-
-1. One independent json file per plan, placed in the plans/ directory, containing:
-   - id: string (stable unique id)
-   - name: string
-   - description: string
-   - pricing object: stores amount, currency, unit, note per billing cycle
-   - cta: { label, href }
-   - features object: key is feature id, value is true | false | "limited" | string (specific quantity like "5 seats")
-
-2. Create features.json defining all feature rows (not repeated in each plan file):
-   [
-     { "id": "seats",            "label": "Seats",           "category": "Basic",    "status": "visible" },
-     { "id": "ai-editor",        "label": "AI Editor",       "category": "Features", "status": "visible" },
-     { "id": "analytics",        "label": "Analytics",       "category": "Features", "status": "visible" },
-     { "id": "sso",              "label": "SSO Login",       "category": "Security", "status": "visible" },
-     { "id": "priority-support", "label": "Priority Support","category": "Support",  "status": "hidden"  }
-   ]
-
-3. Create manifest.json:
-   - planOrder: string[] (plan display order, typically low to high)
-   - highlightedPlan: string (the id of the highlighted recommended plan)
-   - billingCycles: string[]
-   - defaultCycle: string
-   - plans object: key is id, value contains file and status
-
-4. PricingPage.tsx:
-   - Reads manifest, all plan jsons, and features.json
-   - Renders a plan comparison table with plans as columns and features as rows
-   - Supports billingCycle toggle (client-side state)
-   - highlightedPlan gets visual distinction (recommended badge + border highlight)
-   - feature value true shows a checkmark, false shows an X, "limited" shows a tilde, string is displayed directly
-
-5. Create ops.ts:
-   - addPlan(plan: PlanData): void
-   - hidePlan(id: string): void / showPlan(id: string): void
-   - setHighlightedPlan(id: string): void
-   - addFeature(feature: FeatureDef): void
-   - hideFeature(id: string): void (hides from comparison table, does not delete data)
-   - setPlanFeatureValue(planId: string, featureId: string, value: boolean | string): void
-   - validateManifest(): ValidationResult
-     Check: plan ids unique, file paths exist, highlightedPlan is in plans and visible,
-     all feature ids in plan features are in features.json
-
-6. When done, explain:
-   - Which file and which field to change to update the Pro plan price
-   - How to hide the "Priority Support" row while keeping the data
-   - Which field controls the recommended plan highlight
-```
-
----
-
-## 8. Dashboard Page `config-driven`
-
-**Best for:**
-- Data dashboards / Analytics homepages
-- Operations monitoring centers
-- User home pages (with customizable widgets)
-- Admin back-office overview pages
-
-**Most likely future edits:**
-- Adjust widget position and size
-- Temporarily take down a widget (data source under maintenance)
-- Show different widget sets for different roles
-- Add a new data widget
-
-**File structure:**
-```
-dashboard/
-├── manifest.json
-├── widgets/
-│   ├── revenue-chart.json
-│   ├── active-users.json
-│   ├── conversion-rate.json
-│   └── recent-activity.json
-├── layouts/
-│   ├── default.json
-│   └── mobile.json
-├── ops.ts
-└── Dashboard.tsx
-```
-
-**Manifest example:**
-```json
-{
-  "defaultLayout": "default",
-  "widgets": {
-    "revenue-chart":    { "file": "widgets/revenue-chart.json",    "status": "active"    },
-    "active-users":     { "file": "widgets/active-users.json",     "status": "active"    },
-    "conversion-rate":  { "file": "widgets/conversion-rate.json",  "status": "active"    },
-    "recent-activity":  { "file": "widgets/recent-activity.json",  "status": "disabled"  }
-  }
-}
-```
-
-**3-Dimension Evaluation:**
-
-| Dimension | Design choice | Score |
-|-----------|--------------|-------|
-| Human edits | Widget IDs like `"revenue-chart"`, `"active-users"` are semantic; layout JSON's `widgetId` references are immediately readable | ✅ |
-| Algorithm edits | `widgets` object is O(1) lookup; disabling/enabling a widget doesn't affect others; layout file and widget definitions are separated — layout changes don't require modifying widget content | ✅ |
-| Model reads | Modifying a widget's data source config only requires reading that widget's JSON; adjusting layout only requires reading the layout JSON | ✅ |
-
-
-**Claude Code Prompt:**
-```
-Implement a dashboard page that displays multiple data widgets, with support for widget enable/disable, layout adjustments, and role-based filtering.
-
-This dashboard will grow with the business by adding new widgets and adjusting layouts. Please design an extensible file structure.
-
-Requirements:
-
-1. One independent json file per widget, placed in the widgets/ directory, containing:
-   - id: string (stable unique id)
-   - title: string
-   - type: "chart" | "stat" | "table" | "list" (determines which rendering component to use)
-   - dataSource: { endpoint: string, refreshInterval?: number } (data fetching config)
-   - config: object (type-specific widget config, e.g. chartType, columns, etc.)
-   - status: "active" | "disabled"
-   - roles: string[] (which roles can see it; ["all"] means visible to everyone)
-
-2. Create layouts/default.json defining the widget layout:
-   {
-     "grid": "12-column",
-     "rows": [
-       {
-         "id": "row-1",
-         "widgets": [
-           { "widgetId": "revenue-chart",   "colSpan": 8 },
-           { "widgetId": "active-users",    "colSpan": 4 }
-         ]
-       },
-       {
-         "id": "row-2",
-         "widgets": [
-           { "widgetId": "conversion-rate", "colSpan": 6 },
-           { "widgetId": "recent-activity", "colSpan": 6 }
-         ]
-       }
-     ]
-   }
-
-3. Create manifest.json:
-   - defaultLayout: string (which layout file to use by default)
-   - widgets object: key is id, value contains file and status
-
-4. Dashboard.tsx:
-   - Reads manifest and the layout json for defaultLayout
-   - Renders by layout rows, skipping widgets with status "disabled"
-   - Filters widgets by current user role
-   - Each type maps to an independent sub-component (ChartWidget, StatWidget, etc.)
-   - Sub-components fetch data from widget json's dataSource; config controls display details
-
-5. Create ops.ts:
-   - addWidget(widget: WidgetData): void
-   - disableWidget(id: string): void / enableWidget(id: string): void
-   - addToLayout(widgetId: string, rowId: string, colSpan: number): void
-   - removeFromLayout(widgetId: string): void
-   - moveWidget(widgetId: string, targetRowId: string, position: number): void
-   - setWidgetRoles(id: string, roles: string[]): void
-   - validateManifest(): ValidationResult
-     Check: widget ids unique, file paths exist, all widgetIds in layout are in manifest widgets
-
-6. When done, explain:
-   - How to temporarily take down a widget (data source under maintenance), and whether the data will be deleted
-   - What files to create and what configs to change when adding a new widget
-```
-
----
-
-## 9. Settings Center `config-driven`
-
-**Best for:**
-- App settings pages (account, notifications, security, etc.)
-- User preference configuration centers
-- In-product configuration panels
-- Admin console settings pages
-
-**Most likely future edits:**
-- Add a new setting item
-- Adjust the grouping of a setting item
-- Update the description text for a setting item (long description)
-- Hide an experimental setting
-
-**File structure:**
-```
-settings/
-├── manifest.json
-├── groups/
-│   ├── account.json
-│   ├── notifications.json
-│   ├── security.json
-│   └── advanced.json
-├── descriptions/
-│   ├── two-factor-auth.md
-│   └── data-retention.md
-├── ops.ts
-└── SettingsCenter.tsx
-```
-
-**Manifest example:**
-```json
-{
-  "groupOrder": ["account", "notifications", "security", "advanced"],
-  "groups": {
-    "account":       { "file": "groups/account.json",       "status": "visible" },
-    "notifications": { "file": "groups/notifications.json", "status": "visible" },
-    "security":      { "file": "groups/security.json",      "status": "visible" },
-    "advanced":      { "file": "groups/advanced.json",      "status": "hidden"  }
-  }
-}
-```
-
-Each group json:
-```json
-{
-  "id": "security",
-  "label": "Security Settings",
-  "description": "Manage account security and login methods",
-  "icon": "shield",
-  "items": [
-    {
-      "id": "two-factor-auth",
-      "label": "Two-Factor Authentication",
-      "type": "toggle",
-      "defaultValue": false,
-      "descriptionFile": "../descriptions/two-factor-auth.md",
-      "status": "visible"
-    },
-    {
-      "id": "session-timeout",
-      "label": "Session Timeout",
-      "type": "select",
-      "options": [
-        { "value": "30m", "label": "30 minutes" },
-        { "value": "1h",  "label": "1 hour"     },
-        { "value": "8h",  "label": "8 hours"    }
-      ],
-      "defaultValue": "1h",
-      "status": "visible"
-    }
+  "nodes": ["on-submit", "create-ticket", "post-message"],
+  "edges": [
+    { "from": "on-submit",     "to": "create-ticket", "label": "always" },
+    { "from": "create-ticket", "to": "post-message",  "label": "on success" }
   ]
 }
 ```
 
-**3-Dimension Evaluation:**
+To insert `approval` between `on-submit` and `create-ticket`, you add the node and re-point two edges — every other edge is exactly as it was. No index anywhere means nothing drifts.
 
-| Dimension | Design choice | Score |
-|-----------|--------------|-------|
-| Human edits | Group IDs like `"account"`, `"security"` are semantic; item IDs are globally unique; longer descriptions live in independent `.md` files under `descriptions/` | ✅ |
-| Algorithm edits | `groupOrder` stores only IDs; moving a setting item only changes that group's JSON — doesn't affect other groups; validate checks global uniqueness of item IDs | ✅ |
-| Model reads | Editing a setting's description only requires reading the corresponding `.md` file; adding a setting only changes the relevant group JSON | ✅ |
+### ⑦ How your agent evaluates it
 
+**1. Run `validate()`** — the clearest foreign-key check in the gallery: no edge points at a missing node (no dangling edges), no orphan nodes, every node reachable from a trigger.
 
-**Claude Code Prompt:**
+**2. The three-question probe** — *two edges / no / yes*:
+- To insert a node mid-flow, how many **other** edges change? (Correct answer: none — you add two.)
+- Does inserting a node ever rewire an existing connection? (Correct answer: no.)
+- After deleting a node, does `validate` catch the now-dangling edges? (Correct answer: yes.)
+
+**3. Score it on the 7-point rubric** ([Prompt Validation protocol](./PROMPT_VALIDATION_EN.md)) vs a naive "build me a workflow builder" prompt.
+
+---
+
+## 10. Whiteboard / Diagram Tool `graph`
+
+*Product class: whiteboard · diagramming tool · mind-map. Archetype ③ Graph.*
+
+### ① What this pattern is
+
+You're building a **diagramming product** — shapes connected by arrows. The meaning is the **connections**, not the pixels. It's a **Graph** — shapes are nodes with stable ids, connectors are edges referencing node ids. Get it right and "delete a shape," "reconnect an arrow," "insert a node on an edge" touch only the involved edges. Get it wrong — connectors bound to a shape's array index or x/y position — and deleting a shape leaves arrows pointing at nothing, or at whatever shape slid into that slot.
+
+**Best for (product classes):**
+- Whiteboards
+- Flowchart & diagram tools
+- Mind-maps & org-chart builders
+
+*Sweet-spot note:* diagrams that get restructured, not just drawn once; connectors that must follow their shapes.
+
+### ② What the product must keep serving
+
+- "Reconnect this arrow to the *Approved* box instead."
+- "Delete this shape and clean up its arrows."
+- "Drop a node onto this arrow, splitting it in two."
+- "Group these shapes into a container."
+
+### ③ The effect of our structure
+
+| Product operation | Graph model | Naive (connector by index / coords) |
+|---|---|---|
+| Reconnect an arrow | Change one edge's `to` | Recompute endpoints from position |
+| Delete a shape | Remove node + its edges; `validate` flags strays | Arrows point at nothing or the wrong shape |
+| Split an edge with a node | Replace one edge with two, add a node | Re-derive every index around it |
+| Move a shape | Change x/y on the node; edges follow the id | Connectors snap to whatever's now nearby |
+
+### ④ Our prompt
+
 ```
-Implement a settings center page that displays grouped setting items, supports various input types, and allows independent management of each setting item.
-
-This settings page will continuously grow with new and adjusted settings as the product evolves. Please design a file structure suited for long-term maintenance.
+Build the data layer for a diagramming / whiteboard product, editable by users and AI
+agents over its whole life.
 
 Requirements:
-
-1. One independent json file per settings group, placed in the groups/ directory, containing:
-   - id: string (stable unique id)
-   - label: string
-   - description: string
-   - icon: string (icon name)
-   - items: SettingItem[]
-
-2. SettingItem format:
-   - id: string (globally unique id, not repeated across any group)
-   - label: string
-   - type: "toggle" | "select" | "input" | "radio" | "multiselect"
-   - defaultValue: any
-   - options: Array<{ value, label }> (only needed for select, radio, multiselect)
-   - descriptionFile: string (optional, relative path to a md file under descriptions/, for longer explanations)
-   - description: string (optional, short description written directly in the json)
-   - status: "visible" | "hidden"
-   - experimental: boolean (optional, marks the setting as experimental)
-
-3. Longer setting descriptions (more than 2 sentences) go in md files under descriptions/ and are referenced via the descriptionFile field
-
-4. Create manifest.json:
-   - groupOrder: string[] (group display order)
-   - groups object: key is id, value contains file and status
-
-5. SettingsCenter.tsx:
-   - Reads manifest and each group json
-   - Renders groups in groupOrder (sidebar navigation + main content area)
-   - Does not render hidden groups or hidden items
-   - Selects the appropriate input component based on type
-   - Experimental settings display an "experimental" badge
-   - If an item has descriptionFile, reads the md and renders it as description text
-
-6. Create ops.ts:
-   - addSettingItem(groupId: string, item: SettingItem): void
-   - hideSettingItem(itemId: string): void / showSettingItem(itemId: string): void
-   - moveItemToGroup(itemId: string, targetGroupId: string): void
-   - addGroup(group: GroupData, afterId?: string): void
-   - reorderGroups(orderedIds: string[]): void
-   - validateManifest(): ValidationResult
-     Check: group ids unique, item ids globally unique across all groups,
-     file paths exist, md files referenced by descriptionFile exist,
-     all ids in groupOrder are in groups
-
-7. When done, explain:
-   - Which file to change to add a new setting item to the "Security Settings" group
-   - Where to put a setting item's description text if it is very long
-   - How to hide an experimental setting without deleting it
+1. Each shape is a node under nodes/ (e.g. n1.json) with its geometry and label.
+2. graph.json owns the wiring: a nodes array of ids and an edges array of
+   { id, from, to } — from/to are node ids, never positions.
+3. Deleting a node removes its edges; validate must catch any edge left dangling.
+4. Provide ops.ts: addNode(id, file), connect(fromId, toId), reconnect(edgeId, newToId),
+   deleteNode(id), splitEdge(edgeId, newNodeId).
+5. Provide validate(): every edge.from and edge.to is a defined node; no dangling edges.
+6. When done, explain: to delete a shape, what happens to its arrows; to reconnect, which edge.
 ```
+
+### ⑤ Our structure
+
+```
+board/
+├── graph.json
+├── nodes/
+│   ├── n1.json
+│   ├── n2.json
+│   └── n3.json
+└── Canvas.tsx
+```
+
+### ⑥ Our manifest
+
+```json
+{
+  "nodes": ["start", "review", "approved"],
+  "edges": [
+    { "id": "e1", "from": "start",  "to": "review" },
+    { "id": "e2", "from": "review", "to": "approved" }
+  ]
+}
+```
+
+Delete `review` and `validate` immediately reports `e1` and `e2` as dangling — you never ship arrows pointing at a hole.
+
+### ⑦ How your agent evaluates it
+
+**1. Run `validate()`** — no edge points at a missing node.
+
+**2. The three-question probe** — *edge / caught / no*:
+- To reconnect an arrow, what changes — one edge or a coordinate? (Correct answer: one edge.)
+- After deleting a shape, does `validate` catch its orphaned arrows? (Correct answer: yes.)
+- Does moving a shape make its arrows snap to a neighbor? (Correct answer: no — edges hold ids.)
+
+**3. Score it on the 7-point rubric** ([Prompt Validation protocol](./PROMPT_VALIDATION_EN.md)) vs a naive "build me a flowchart tool" prompt.
 
 ---
 
-## Workflow
+## 11. Data Pipeline Tool `graph`
+
+*Product class: data-pipeline / ETL tool · build system · task scheduler. Archetype ③ Graph.*
+
+### ① What this pattern is
+
+You're building a **data-pipeline product** — transforms that depend on upstream transforms, a DAG. The meaning is **dependencies**. It's a **Graph** — each model is a node with a stable id, edges are its dependencies, and the runner topologically sorts by the edges. Get it right and "insert a staging model," "re-point a dependency," "disable a model" are edge edits. Get it wrong — execution order kept as a hand-maintained list — and inserting a model means resequencing everything downstream by hand, and a dependency cycle goes unnoticed until it deadlocks at runtime.
+
+**Best for (product classes):**
+- ETL / data-pipeline tools
+- Build systems & task runners
+- Dependency & job schedulers
+
+*Sweet-spot note:* pipelines whose dependency graph changes as models are added; the cycle check is what saves a 2 a.m. incident.
+
+### ② What the product must keep serving
+
+- "Insert a *staging* model between *raw* and *report*."
+- "Re-point *report* to read from *staging* instead of *raw*."
+- "Disable *legacy-sync* without losing its dependencies."
+- "Warn me if an edit introduces a cycle."
+
+### ③ The effect of our structure
+
+| Product operation | Graph model | Naive (hand-kept order list) |
+|---|---|---|
+| Insert a staging model | Add a node + two dependency edges | Manually resequence every downstream model |
+| Re-point a dependency | Change one edge's source | Reorder the list and hope |
+| Disable a model | `status: "disabled"`; deps stay | Delete it; downstream loses its inputs silently |
+| Prevent a cycle | `validate` rejects it before run | Discover the deadlock at runtime |
+
+### ④ Our prompt
+
+```
+Build the data layer for a data-pipeline product (a DAG of transforms), editable by users
+and AI agents over its whole life.
+
+Requirements:
+1. Each model is a file under models/ (e.g. staging.sql) with its transform.
+2. graph.json owns the DAG: a nodes array of model ids and an edges array of
+   { from, to } meaning "to depends on from" — ids, never positions.
+3. Execution order is derived by topological sort of the edges, never stored as a list.
+4. status is enabled | disabled; disabling keeps the edges.
+5. Provide ops.ts: addModel(id, file), addDep(fromId, toId), removeDep(fromId, toId),
+   disable(id).
+6. Provide validate(): every edge endpoint is a defined model; no cycle exists (a
+   topological order must be computable); no orphan model.
+7. When done, explain: to insert a staging model, which edges change; how a cycle is caught.
+```
+
+### ⑤ Our structure
+
+```
+pipeline/
+├── graph.json
+├── models/
+│   ├── raw.sql
+│   ├── staging.sql
+│   └── report.sql
+└── Runner.ts
+```
+
+### ⑥ Our manifest
+
+```json
+{
+  "nodes": ["raw", "staging", "report"],
+  "edges": [
+    { "from": "raw",     "to": "staging" },
+    { "from": "staging", "to": "report" }
+  ]
+}
+```
+
+The runner sorts `raw → staging → report` from the edges; add a model and you add edges, never renumber a run order.
+
+### ⑦ How your agent evaluates it
+
+**1. Run `validate()`** — every dependency points at a real model; no cycle; every model reachable.
+
+**2. The three-question probe** — *edges / no / caught*:
+- To insert a model mid-DAG, do you resequence a list? (Correct answer: no — you add edges.)
+- Is run order stored or derived? (Correct answer: derived from edges.)
+- If an edit creates a cycle, does `validate` catch it before running? (Correct answer: yes.)
+
+**3. Score it on the 7-point rubric** ([Prompt Validation protocol](./PROMPT_VALIDATION_EN.md)) vs a naive "build me a data pipeline tool" prompt.
 
 ---
 
-## 10. Onboarding Flow `workflow`
+## 12. Agent / LLM-Flow Orchestrator `graph`
 
-**Best for:**
-- New user onboarding flows
-- Product activation / configuration wizards
-- Installation / deployment wizards
-- SaaS trial period onboarding
+*Product class: agent orchestrator · LLM-flow builder · prompt-chain designer. Archetype ③ Graph.*
 
-**Most likely future edits:**
-- Reorder onboarding steps
-- Edit the copy or instructions for a step
-- Add / remove an onboarding step
-- Show different step sets for different user roles
+### ① What this pattern is
 
-**File structure:**
+You're building an **agent-orchestration product** — steps (prompts, tools, routers) wired into a flow with conditional branches. The meaning is the **transitions between steps**, including "on failure" and "on condition." It's a **Graph** — each step a node with a stable id, edges are transitions carrying a condition. Get it right and "insert a guardrail," "add a retry branch," "swap a model node" are edge/node edits. Get it wrong — steps in an array run top-to-bottom — and adding a branch breaks the linear assumption and misroutes on the first non-happy path.
+
+**Best for (product classes):**
+- Agent orchestrators
+- LLM-flow & prompt-chain builders
+- RAG-pipeline designers
+
+*Sweet-spot note:* flows with branching and retries, edited as the product learns; the reachability check catches dead steps.
+
+### ② What the product must keep serving
+
+- "Insert a *safety-check* step between *plan* and *act*."
+- "On *tool-error*, branch to *retry* instead of failing."
+- "Swap the *draft* step's model and config."
+- "Disable the *summarize* step for now."
+
+### ③ The effect of our structure
+
+| Product operation | Graph model | Naive (linear step array) |
+|---|---|---|
+| Insert a guardrail | Add a node + two edges | Splice the array; every branch assumption shifts |
+| Add a conditional branch | Add an edge with a `when` | No place for it in a linear list |
+| Swap a step's config | Edit that node's file | Find it by index, risk the wrong step |
+| Disable a step | `status: "disabled"`; edges stay | Remove it; the chain silently reconnects wrong |
+
+### ④ Our prompt
+
 ```
-onboarding/
-├── manifest.json
+Build the data layer for an agent / LLM-flow orchestrator, editable by users and AI
+agents over its whole life.
+
+Requirements:
+1. Each step is a file under steps/ (e.g. plan.json) with its type (prompt|tool|router)
+   and config.
+2. graph.json owns the flow: a nodes array of step ids and an edges array of
+   { from, to, when } — from/to are ids; when is a condition or "always".
+3. status is enabled | disabled; disabling a step keeps its edges.
+4. The runner starts at the entry node and follows edges whose condition matches.
+5. Provide ops.ts: addStep(id, file), connect(fromId, toId, when), branch(fromId, toId, when),
+   disable(id).
+6. Provide validate(): every edge endpoint is a defined step; every branch condition is
+   well-formed; every step reachable from entry; no unintended dead end.
+7. When done, explain: to insert a guardrail, which edges change; how a dead step is found.
+```
+
+### ⑤ Our structure
+
+```
+agent/
+├── graph.json
 ├── steps/
-│   ├── welcome.md
-│   ├── connect-account.md
-│   ├── invite-team.md
-│   ├── first-project.md
-│   └── explore-features.md
-├── ops.ts
-└── OnboardingFlow.tsx
+│   ├── plan.json
+│   ├── act.json
+│   └── retry.json
+└── Orchestrator.ts
 ```
 
-**Manifest example:**
+### ⑥ Our manifest
+
 ```json
 {
-  "flowId": "main-onboarding",
-  "stepOrder": ["welcome", "connect-account", "invite-team", "first-project", "explore-features"],
-  "steps": {
-    "welcome":          { "file": "steps/welcome.md",          "status": "active", "required": true  },
-    "connect-account":  { "file": "steps/connect-account.md",  "status": "active", "required": true  },
-    "invite-team":      { "file": "steps/invite-team.md",      "status": "active", "required": false },
-    "first-project":    { "file": "steps/first-project.md",    "status": "active", "required": true  },
-    "explore-features": { "file": "steps/explore-features.md", "status": "disabled","required": false }
-  }
+  "nodes": ["plan", "act", "retry"],
+  "edges": [
+    { "from": "plan", "to": "act",   "when": "always" },
+    { "from": "act",  "to": "retry", "when": "tool-error" },
+    { "from": "retry","to": "act",   "when": "always" }
+  ]
 }
 ```
 
-**3-Dimension Evaluation:**
+Insert `safety-check` between `plan` and `act` by adding a node and re-pointing one edge — the `tool-error → retry` branch is untouched.
 
-| Dimension | Design choice | Score |
-|-----------|--------------|-------|
-| Human edits | Step IDs like `"welcome"`, `"connect-account"` are semantic; `required` field intuitively marks mandatory steps; runtime user progress is separated from manifest | ✅ |
-| Algorithm edits | `stepOrder` stores only IDs; disabling/reordering steps doesn't affect other step files; validate can check that required steps aren't disabled | ✅ |
-| Model reads | Editing a step's guidance copy only requires reading that one `.md` file; adjusting step order only requires reading the manifest | ✅ |
+### ⑦ How your agent evaluates it
 
+**1. Run `validate()`** — every transition points at a real step; every step reachable from entry; no malformed condition.
 
-**Claude Code Prompt:**
-```
-Implement an onboarding flow that guides new users through the product's core setup steps.
+**2. The three-question probe** — *edges / no / caught*:
+- To insert a guardrail, how many existing branches change? (Correct answer: none — you re-point one edge.)
+- Does adding a branch require re-indexing a step array? (Correct answer: no.)
+- Does `validate` flag a step nothing routes to? (Correct answer: yes.)
 
-This onboarding flow will be continuously adjusted as the product evolves. Please design a file structure that allows each step to be edited independently.
-
-Important constraint: manifest only manages step structure and metadata. Runtime user progress (current step, completed steps) must be stored in separate runtime state (e.g. localStorage or API) — do not mix it into the manifest.
-
-Requirements:
-
-1. One independent md file per step, placed in the steps/ directory, with frontmatter containing:
-   - id: string (stable unique id)
-   - title: string
-   - subtitle: string (optional, step subtitle)
-   - estimatedTime: string (e.g. "About 2 minutes")
-   - required: boolean
-   - persona: "all" | "developer" | "manager" (which users see this step)
-
-   The md body is the detailed instructions and guidance for the step, supporting Markdown format
-
-2. Create manifest.json:
-   - flowId: string (unique id for the entire flow)
-   - stepOrder: string[] (step render order)
-   - steps object: key is id, value contains file, status (active/disabled), required
-
-3. OnboardingFlow.tsx:
-   - Reads manifest, renders progress bar and step content in stepOrder order
-   - Skips disabled steps (not shown in progress bar)
-   - Filters steps based on current persona prop
-   - Runtime progress (currentStep, completedSteps) stored in localStorage, keyed by flowId
-   - Ability to skip non-required steps (show "Skip" button)
-   - Supports returning to any already-completed step
-
-4. Create ops.ts:
-   - addStep(step: StepMeta, content: string, afterId?: string): void
-   - disableStep(id: string): void / enableStep(id: string): void
-   - moveStep(id: string, afterId: string | null): void
-   - setRequired(id: string, required: boolean): void
-   - reorderSteps(orderedIds: string[]): void
-   - resetUserProgress(flowId: string): void (clears progress from localStorage)
-   - validateManifest(): ValidationResult
-     Check: step ids unique, file paths exist, all ids in stepOrder are in steps,
-     all ids in stepOrder have status "active" (disabled ones should not appear in stepOrder)
-
-5. When done, explain:
-   - What steps to take to add a new onboarding step
-   - How to temporarily disable a step (e.g. a feature is taken down), and whether user progress is affected
-   - Where runtime progress is stored, and how to reset a user's progress
-```
+**3. Score it on the 7-point rubric** ([Prompt Validation protocol](./PROMPT_VALIDATION_EN.md)) vs a naive "build me an agent flow builder" prompt.
 
 ---
 
-## 11. Form Builder `workflow`
+## 13. Project Tracker `grid`
 
-**Best for:**
-- Multi-step surveys
-- User application / registration forms
-- In-product configuration forms
-- Dynamic forms with conditional display logic
+*Product class: project / issue tracker · spreadsheet / database app · CRM. Archetype ④ Grid.*
 
-**Most likely future edits:**
-- Add / remove form fields
-- Reorder fields or sections
-- Edit field label or placeholder text
-- Add conditional display logic (show B only when A equals X)
+### ① What this pattern is
 
-**File structure:**
+You're building a **project-tracking product** — cards that live in columns (*Todo / Doing / Done*), or rows in a table with typed columns. The meaning is **two-dimensional**: a card is addressed by *(its id, the column it's in)*; a cell by *(rowId, colId)*. That's a **Grid**.
+
+Get it right and "move a card to Done," "add a column," "reorder rows" each touch only ids. Get it wrong — a cell keyed by *(rowIndex, colIndex)* — and inserting a single column shifts every value one place and silently misaligns the data.
+
+Same product shape, other domains: **spreadsheets / database apps**, **CRMs** (deals × stages), BI tables, scheduling grids.
+
+**Best for (product classes):**
+- Project / issue trackers & kanban boards
+- Spreadsheet / database apps
+- CRMs & pipelines
+- BI / dashboard tables
+
+*Sweet-spot note:* boards and tables that grow columns and rows and get reorganized. A fixed 3×3 table doesn't need this.
+
+### ② What the product must keep serving
+
+- "Move card *login-bug* to *Done*."
+- "Add a *Blocked* column between *Doing* and *Done*."
+- "Reorder: put *Doing* before *Todo*."
+- "Archive the *Q1* column — keep its cards."
+
+### ③ The effect of our structure
+
+| Product operation | Grid model | Naive (cell = rowIndex, colIndex) |
+|---|---|---|
+| Move a card across columns | Change the card's `column` id + its slot | Recompute indices; risk landing in the wrong column |
+| Add a column | Add one id to `columns[]` | Every cell's colIndex shifts; data misaligns |
+| Reorder columns / rows | Reorder the id arrays | Values follow the wrong header |
+| Archive a column | `status: "archived"`; cards keep their column id | Delete to hide; orphan the cards |
+
+Drag-between-columns, saved filters, and "AI, add a Blocked column" all sit on this — a card names its column by id, so reshuffling axes never moves a card's data.
+
+### ④ Our prompt
+
 ```
-form/
-├── manifest.json
-├── fields/
-│   ├── company-name.json
-│   ├── team-size.json
-│   ├── use-case.json
-│   └── contact-email.json
-├── sections/
-│   ├── about-you.json
-│   └── about-your-team.json
-├── ops.ts
-└── FormBuilder.tsx
-```
-
-**Manifest example:**
-```json
-{
-  "formId": "signup-survey",
-  "title": "Tell us about yourself",
-  "sectionOrder": ["about-you", "about-your-team"],
-  "sections": {
-    "about-you":       { "file": "sections/about-you.json",       "status": "visible" },
-    "about-your-team": { "file": "sections/about-your-team.json", "status": "visible" }
-  },
-  "fields": {
-    "company-name":  { "file": "fields/company-name.json",  "status": "visible" },
-    "team-size":     { "file": "fields/team-size.json",     "status": "visible" },
-    "use-case":      { "file": "fields/use-case.json",      "status": "visible" },
-    "contact-email": { "file": "fields/contact-email.json", "status": "visible" }
-  }
-}
-```
-
-Each section json:
-```json
-{
-  "id": "about-your-team",
-  "title": "About Your Team",
-  "description": "Help us understand your team size and needs",
-  "fieldOrder": ["team-size", "use-case"]
-}
-```
-
-Each field json:
-```json
-{
-  "id": "team-size",
-  "label": "Team Size",
-  "type": "radio",
-  "required": true,
-  "options": [
-    { "value": "1",    "label": "Just me" },
-    { "value": "2-10", "label": "2-10 people" },
-    { "value": "11-50","label": "11-50 people" },
-    { "value": "50+",  "label": "50+ people" }
-  ],
-  "visibleWhen": null
-}
-```
-
-A field with conditional display:
-```json
-{
-  "id": "enterprise-contact",
-  "label": "Enterprise Contact",
-  "type": "input",
-  "required": false,
-  "visibleWhen": {
-    "fieldId": "team-size",
-    "operator": "equals",
-    "value": "50+"
-  }
-}
-```
-
-**3-Dimension Evaluation:**
-
-| Dimension | Design choice | Score |
-|-----------|--------------|-------|
-| Human edits | Field IDs like `"company-name"`, `"team-size"` are semantic; sections organize fields into groups; `visibleWhen` references field IDs for conditional logic | ✅ |
-| Algorithm edits | `fields` object is O(1) lookup; moving a field to another section only changes that section's `fieldOrder` array; validate checks global uniqueness of field IDs | ✅ |
-| Model reads | Modifying a field's options only requires reading that field's JSON; adjusting section order only requires reading the manifest | ✅ |
-
-
-**Claude Code Prompt:**
-```
-Implement a form builder that supports multi-section forms, multiple input types, and conditional display logic.
-
-This form will be continuously modified with field changes as the business evolves. Please design a file structure that allows each field to be edited independently.
+Build the data layer for a project-tracker product (cards in columns), editable by users
+and AI agents over its whole life.
 
 Requirements:
-
-1. One independent json file per field, placed in the fields/ directory, containing:
-   - id: string (stable unique id)
-   - label: string
-   - type: "input" | "textarea" | "radio" | "checkbox" | "select" | "multiselect" | "date"
-   - required: boolean
-   - placeholder: string (optional)
-   - helpText: string (optional, hint text below the field)
-   - options: Array<{ value, label }> (only needed for radio, checkbox, select, multiselect)
-   - validation: { minLength?, maxLength?, pattern?, message? } (optional)
-   - visibleWhen: null | { fieldId, operator, value }
-     operator supports: equals / not-equals / contains / is-empty / is-not-empty
-
-2. One independent json file per section, placed in the sections/ directory, containing:
-   - id: string
-   - title: string
-   - description: string (optional)
-   - fieldOrder: string[] (field ids in this section, controls order)
-
-3. Create manifest.json:
-   - formId: string
-   - title: string
-   - sectionOrder: string[]
-   - sections object: key is id, value contains file and status
-   - fields object: key is id, value contains file and status (visible/hidden)
-
-4. FormBuilder.tsx:
-   - Reads manifest, each section json, and each field json
-   - Renders sections in sectionOrder order
-   - Renders fields in each section in fieldOrder order
-   - Does not render hidden sections or fields
-   - Evaluates visibleWhen conditions to dynamically show/hide fields
-   - On form submit, outputs a data object keyed by field id
-
-5. Create ops.ts:
-   - addField(field: FieldData, sectionId: string, afterFieldId?: string): void
-   - moveField(fieldId: string, targetSectionId: string, afterFieldId?: string): void
-   - hideField(id: string): void / showField(id: string): void
-   - setRequired(id: string, required: boolean): void
-   - setVisibleWhen(id: string, condition: VisibleWhenCondition | null): void
-   - addSection(section: SectionData, afterId?: string): void
-   - reorderSections(orderedIds: string[]): void
-   - validateManifest(): ValidationResult
-     Check: field ids globally unique, section ids unique,
-     field ids in section fieldOrder are all in manifest fields,
-     fieldId referenced in visibleWhen exists,
-     each field appears in only one section's fieldOrder,
-     file paths exist
-
-6. When done, explain:
-   - What steps to add a new field to the "About Your Team" section
-   - Which field to configure if I want a field to only show after another field has a specific value selected
-   - Will hidden field data be collected in the submission result
+1. Each card is an independent markdown file under cards/ (e.g. login-bug.md).
+2. board.json owns the axes: a columns array of { id, label, status }, and a cards map of
+   { file, column, order } — column is a column id, order is the card's slot within it.
+3. Both card ids and column ids are stable semantic strings; never address a card or cell
+   by numeric row/column position.
+4. status is visible | archived; archiving a column keeps its cards and their column id.
+5. The board reads board.json; it hardcodes no column or card position.
+6. Provide ops.ts: moveCard(id, toColumnId, afterId), addColumn(id, label),
+   reorderColumns(orderedIds), archiveColumn(id).
+7. Provide validate(): every card.column exists in columns; column ids unique; card ids unique.
+8. When done, explain: to add a column, do any card values move; to move a card, which file changes.
 ```
+
+### ⑤ Our structure
+
+```
+board/
+├── board.json
+├── cards/
+│   ├── login-bug.md
+│   └── dark-mode.md
+└── Board.tsx
+```
+
+### ⑥ Our manifest
+
+`board.json` holds both axes; a card points at its column by id:
+
+```json
+{
+  "columns": [
+    { "id": "todo",  "label": "Todo",  "status": "visible" },
+    { "id": "doing", "label": "Doing", "status": "visible" },
+    { "id": "done",  "label": "Done",  "status": "visible" }
+  ],
+  "cards": {
+    "login-bug": { "file": "cards/login-bug.md", "column": "doing", "order": 1 },
+    "dark-mode": { "file": "cards/dark-mode.md", "column": "todo",  "order": 1 }
+  }
+}
+```
+
+Add a `blocked` column between `doing` and `done` and not one card moves — cards reference the column name, not its position.
+
+### ⑦ How your agent evaluates it
+
+**1. Run `validate()`** — every `card.column` is a real column id; column ids and card ids are each unique.
+
+**2. The three-question probe** — *no / zero / yes*:
+- To add a column between two others, do any card values move? (Correct answer: no.)
+- To move a card across columns, how many **card** files change? (Correct answer: zero — only `board.json`.)
+- After reordering columns, does every card still show under the intended header? (Correct answer: yes.)
+
+**3. Score it on the 7-point rubric** ([Prompt Validation protocol](./PROMPT_VALIDATION_EN.md)) vs a naive "build me a kanban board" prompt.
+
+---
+
+## 14. Spreadsheet / Database App `grid`
+
+*Product class: spreadsheet · database / table app · data grid. Archetype ④ Grid.*
+
+### ① What this pattern is
+
+You're building a **spreadsheet product** — rows and typed columns, where a cell is addressed by *(rowId, colId)* and formulas reference other cells. It's a **Grid**. Get it right and "insert a column," "sort rows," "change a column's type" leave every value and formula addressed correctly. Get it wrong — cells in a 2-D array by *(rowIndex, colIndex)* and formulas by cell letter — and inserting one column shifts every value right and every formula points at the wrong cell.
+
+**Best for (product classes):**
+- Spreadsheets
+- Database / table apps
+- Data grids & internal tools
+
+*Sweet-spot note:* tables where columns and rows are inserted, reordered, and referenced by formulas; id-addressing is what keeps formulas correct.
+
+### ② What the product must keep serving
+
+- "Insert a *margin* column between *cost* and *price*."
+- "Sort rows by *revenue* — keep their identities."
+- "Change *date* from text to a date type."
+- "Hide the *internal-notes* column."
+
+### ③ The effect of our structure
+
+| Product operation | Grid model | Naive (cell = rowIndex, colIndex) |
+|---|---|---|
+| Insert a column | Add a `{id, name, type}`; cells key on colId | Every colIndex shifts; values misalign |
+| Sort / reorder rows | Reorder rowIds; cells stay with their rowId | Row data detaches from its identity |
+| Change a column's type | Change `type` on that column | Re-parse by position, risk wrong column |
+| Formula reference | References a colId (`price * margin`) | References `C2`, which rots on insert |
+
+### ④ Our prompt
+
+```
+Build the data layer for a spreadsheet / database product, editable by users and AI
+agents over its whole life, where formulas must survive column and row edits.
+
+Requirements:
+1. schema.json owns the columns: an array of { id, name, type }; id is a stable string.
+2. Each row is a record under rows/ (e.g. r001.json) keyed by column id, never by letter
+   or index.
+3. Formulas reference column ids (and row ids), never cell letters or positions.
+4. Provide ops.ts: addColumn(id, name, type), reorderColumns(orderedIds), sortRows(byColId),
+   setType(colId, type), hideColumn(colId).
+5. Provide validate(): every cell key is a defined column id; column ids and row ids unique;
+   every formula reference resolves.
+6. When done, explain: to insert a column, do values move; what a formula references.
+```
+
+### ⑤ Our structure
+
+```
+sheet/
+├── schema.json
+├── rows/
+│   ├── r001.json
+│   └── r002.json
+└── Grid.tsx
+```
+
+### ⑥ Our manifest
+
+```json
+// schema.json — the columns
+{
+  "columns": [
+    { "id": "cost",   "name": "Cost",   "type": "number" },
+    { "id": "margin", "name": "Margin", "type": "number" },
+    { "id": "price",  "name": "Price",  "type": "formula", "expr": "cost * (1 + margin)" }
+  ]
+}
+```
+
+```json
+// rows/r001.json — a record keyed by column id
+{ "id": "r001", "cost": 40, "margin": 0.5 }
+```
+
+Insert a column between `cost` and `margin` and every value stays put — cells are keyed by `cost` / `margin`, and the `price` formula references those names, not `C2`.
+
+### ⑦ How your agent evaluates it
+
+**1. Run `validate()`** — every cell key is a real column id; ids unique; formula references resolve.
+
+**2. The three-question probe** — *no / colId / yes*:
+- Insert a column — do existing values move? (Correct answer: no — keyed by colId.)
+- What does a formula reference — a letter or a column id? (Correct answer: a column id.)
+- Sort rows — does each row keep its own values? (Correct answer: yes — cells travel with the rowId.)
+
+**3. Score it on the 7-point rubric** ([Prompt Validation protocol](./PROMPT_VALIDATION_EN.md)) vs a naive "build me a spreadsheet app" prompt.
+
+---
+
+## 15. CRM / Pipeline `grid`
+
+*Product class: CRM · sales pipeline · applicant / ticket tracker. Archetype ④ Grid.*
+
+### ① What this pattern is
+
+You're building a **CRM product** — deals move across stages (columns) and each carries typed fields (amount, owner, close date). It's a **Grid** with a field registry: a deal is addressed by *(id, stage)*, and its data by *(dealId, fieldId)*. Get it right and "move a deal to Won," "add a stage," "add a custom field" touch ids. Get it wrong — stage as a column index and fields as column positions — and inserting a stage misroutes every deal, and adding a field shifts everyone's values.
+
+**Best for (product classes):**
+- CRMs & sales pipelines
+- Applicant / recruiting trackers
+- Support-ticket boards
+
+*Sweet-spot note:* pipelines that gain stages and custom fields over time; id-addressing keeps every deal's data attached through reorganizes.
+
+### ② What the product must keep serving
+
+- "Move *acme-corp* to *Won*."
+- "Insert a *Negotiation* stage before *Won*."
+- "Add a custom field *renewal date*."
+- "Archive the *Legacy* stage — keep its deals."
+
+### ③ The effect of our structure
+
+| Product operation | Grid model | Naive (stage index / field position) |
+|---|---|---|
+| Move a deal | Change the deal's `stage` id | Recompute stage indices |
+| Insert a stage | Add one id to `stages[]` | Every stage index shifts; deals misroute |
+| Add a custom field | Add one id to the field registry | Every field position shifts; values misalign |
+| Archive a stage | `status: "archived"`; deals keep their stage id | Delete to hide; orphan the deals |
+
+### ④ Our prompt
+
+```
+Build the data layer for a CRM / pipeline product, editable by users and AI agents over
+its whole life.
+
+Requirements:
+1. stages.json owns the pipeline: an array of { id, label, status }.
+2. fields.json is a registry of custom fields: { id, label, type }.
+3. Each deal is a file under deals/ (e.g. acme.json) holding { stage, fields: { fieldId: value } };
+   stage is a stage id, field keys are field ids — never positions.
+4. status on a stage is active | archived; archiving keeps its deals and their stage id.
+5. Provide ops.ts: moveDeal(id, toStageId), addStage(id, label), addField(id, label, type),
+   archiveStage(id).
+6. Provide validate(): every deal.stage exists in stages; every field key exists in fields;
+   ids unique per registry.
+7. When done, explain: to insert a stage, do deals misroute; to add a field, do values move.
+```
+
+### ⑤ Our structure
+
+```
+crm/
+├── stages.json
+├── fields.json
+├── deals/
+│   ├── acme.json
+│   └── globex.json
+└── Pipeline.tsx
+```
+
+### ⑥ Our manifest
+
+```json
+// stages.json
+[
+  { "id": "lead",  "label": "Lead",  "status": "active" },
+  { "id": "won",   "label": "Won",   "status": "active" }
+]
+```
+
+```json
+// deals/acme.json — stage + fields, all by id
+{ "id": "acme", "stage": "lead", "fields": { "amount": 12000, "owner": "sam" } }
+```
+
+Insert a `negotiation` stage and no deal misroutes; add a field to `fields.json` and no deal's existing values shift — everything is keyed by name.
+
+### ⑦ How your agent evaluates it
+
+**1. Run `validate()`** — every `deal.stage` and field key is defined; ids unique per registry.
+
+**2. The three-question probe** — *no / no / yes*:
+- Insert a stage — do existing deals misroute? (Correct answer: no.)
+- Add a custom field — do other deals' values shift? (Correct answer: no.)
+- Archive a stage — are its deals recoverable? (Correct answer: yes.)
+
+**3. Score it on the 7-point rubric** ([Prompt Validation protocol](./PROMPT_VALIDATION_EN.md)) vs a naive "build me a CRM pipeline" prompt.
+
+---
+
+## 16. BI / Dashboard Builder `grid`
+
+*Product class: BI dashboard builder · report designer · monitoring board. Archetype ④ Grid.*
+
+### ① What this pattern is
+
+You're building a **dashboard product** — tiles placed on a grid, each with a query and a chart. It's a **Grid** where a tile's **identity is its id** and its position (`x, y, w, h`) is just data you can change. Get it right and "move a tile," "resize it," "swap its chart type" leave the tile's query and its saved drill-downs attached. Get it wrong — a tile's identity is its slot in the layout array — and rearranging the dashboard detaches every tile's filter and breaks every link that deep-links to a tile.
+
+**Best for (product classes):**
+- BI dashboard builders
+- Report & analytics designers
+- Monitoring / ops boards
+
+*Sweet-spot note:* dashboards rearranged and re-scoped over time, with tiles referenced from links and alerts; id-addressing keeps those references alive.
+
+### ② What the product must keep serving
+
+- "Move the *revenue* tile to the top-left."
+- "Make the *funnel* tile twice as wide."
+- "Swap the *signups* tile from a bar chart to a line."
+- "Hide the *debug* tile for the exec view."
+
+### ③ The effect of our structure
+
+| Product operation | Grid model | Naive (tile identity = layout slot) |
+|---|---|---|
+| Move / resize a tile | Change `x, y, w, h` on the tile id | Rearranging reindexes tiles; filters detach |
+| Add a tile | Add a `{id}` + a layout entry | Splice the array; downstream tiles shift |
+| Swap a tile's chart | Edit that tile's file | Locate by position, risk the wrong tile |
+| Hide for a role | `status` / `roles` by id | Delete-and-restore, losing the query |
+
+### ④ Our prompt
+
+```
+Build the data layer for a BI dashboard product, editable by users and AI agents over its
+whole life, where deep-links and alerts reference individual tiles.
+
+Requirements:
+1. Each tile is a file under tiles/ (e.g. revenue.json) holding its query and viz config.
+2. layout.json maps tile id -> { x, y, w, h, status }; the tile's identity is its id, and
+   its position is data, never its identity.
+3. Deep-links and alerts reference a tile id, never a slot.
+4. status is visible | hidden (optionally per role).
+5. Provide ops.ts: moveTile(id, x, y), resize(id, w, h), addTile(id, file), hide(id).
+6. Provide validate(): every layout entry has a tile file; tile ids unique; no two tiles
+   overlap in the grid.
+7. When done, explain: to rearrange the board, what stays attached to each tile.
+```
+
+### ⑤ Our structure
+
+```
+dashboard/
+├── layout.json
+├── tiles/
+│   ├── revenue.json
+│   ├── signups.json
+│   └── funnel.json
+└── Dashboard.tsx
+```
+
+### ⑥ Our manifest
+
+```json
+{
+  "revenue": { "x": 0, "y": 0, "w": 6, "h": 4, "status": "visible" },
+  "signups": { "x": 6, "y": 0, "w": 6, "h": 4, "status": "visible" },
+  "funnel":  { "x": 0, "y": 4, "w": 12, "h": 4, "status": "hidden" }
+}
+```
+
+Drag `revenue` anywhere and its query file, its saved drill-down, and any alert pointing at `revenue` all stay attached — only its coordinates changed.
+
+### ⑦ How your agent evaluates it
+
+**1. Run `validate()`** — every layout entry has a tile file; ids unique; no overlaps.
+
+**2. The three-question probe** — *coordinates / yes / no*:
+- To move a tile, what changes — its coordinates or its identity? (Correct answer: coordinates.)
+- Does an alert pointing at a tile survive a rearrange? (Correct answer: yes.)
+- Does rearranging the board detach a tile's saved filter? (Correct answer: no.)
+
+**3. Score it on the 7-point rubric** ([Prompt Validation protocol](./PROMPT_VALIDATION_EN.md)) vs a naive "build me a dashboard builder" prompt.
+
+---
+
+## 17. Design-System Tokens `registry`
+
+*Product class: design-system / token manager · localization platform · feature-flag platform. Archetype ⑤ Registry.*
+
+### ① What this pattern is
+
+You're building a **design-system product** — a registry of named values (colors, spacing, type) that the rest of the product references *by name*: `color-brand`, `space-4`. There's no order and no nesting; the meaning is that **the name is a contract used across many files**. That's a **Registry**.
+
+Get it right and "rename a token," "deprecate a value," "add a theme" propagate by name, with a `validate` sweep to catch stragglers. Get it wrong — components hardcode the literal value (`#3B82F6`) instead of the name — and every change is a fragile global find-replace. (This is the essay's §X design-tokens example, made into a product.)
+
+Same product shape, other domains: **localization / i18n catalogs** (keys referenced everywhere), **feature-flag platforms**, config registries, API route tables, prompt / template libraries.
+
+**Best for (product classes):**
+- Design-system & token managers
+- Localization / i18n platforms
+- Feature-flag platforms
+- Prompt / template libraries
+
+*Sweet-spot note:* any value referenced from more than one place. A one-off constant used once doesn't need a registry.
+
+### ② What the product must keep serving
+
+- "Rename `color-primary` to `color-brand` everywhere it's used."
+- "Deprecate `space-3` — warn on use, don't break."
+- "Add a `dark` theme that overrides six tokens."
+- "Find every component still using a raw hex."
+
+### ③ The effect of our structure
+
+| Product operation | Registry model | Naive (hardcoded values) |
+|---|---|---|
+| Rename a token | Change the key; `validate` lists every stale reference | Global find-replace on a value string; miss one, ship a bug |
+| Deprecate a value | Mark it `deprecated`; `validate` warns on use | No signal; silent drift |
+| Add a theme | An override map keyed by the same names | Duplicate every value by hand |
+| Audit usage | Every use is a name → greppable, countable | Raw values scattered, unfindable |
+
+Theming, "AI, migrate us off raw hex," and a token-usage report all ride on this — because the value lives in one place and everyone else holds only its name.
+
+### ④ Our prompt
+
+```
+Build the data layer for a design-token product, editable by users and AI agents over
+its whole life.
+
+Requirements:
+1. tokens.json is the registry: a map of { name: { value, status } }. status is
+   active | deprecated; a deprecated token carries an alias pointing at its replacement.
+2. Everything else references a token by name only — never inline a raw value where a
+   token exists.
+3. Themes live in themes/<name>.json as override maps keyed by the same token names;
+   a theme never introduces a new inline value.
+4. Provide ops.ts: addToken(name, value), renameToken(oldName, newName) that also updates
+   references, deprecate(name, aliasName).
+5. Provide validate(): every referenced name resolves to a defined token; flag any
+   undefined reference and any raw literal used where a token exists; deprecated tokens
+   must have an alias.
+6. When done, explain: to change a color everywhere, which one file; to rename a token,
+   what validate reports.
+```
+
+### ⑤ Our structure
+
+```
+tokens/
+├── tokens.json
+├── themes/
+│   └── dark.json
+└── useToken.ts
+```
+
+### ⑥ Our manifest
+
+`tokens.json` is the single source; references hold only the name:
+
+```json
+{
+  "color-brand":   { "value": "#4F46E5", "status": "active" },
+  "color-primary": { "value": "#4F46E5", "status": "deprecated", "alias": "color-brand" },
+  "space-4":       { "value": "16px",    "status": "active" }
+}
+```
+
+```json
+// themes/dark.json — overrides by the same names, never a new inline value
+{ "color-brand": "#818CF8" }
+```
+
+A component uses `color-brand` by name; change the value once in `tokens.json` and every use follows. No component ever holds `#4F46E5`.
+
+### ⑦ How your agent evaluates it
+
+**1. Run `validate()`** — every referenced name is defined; no component hardcodes a raw value where a token exists; every deprecated token has an alias.
+
+**2. The three-question probe** — *one file / yes / zero*:
+- To change a color everywhere, which **one** file? (Correct answer: `tokens.json`.)
+- Does one `validate` run find every stale reference after a rename? (Correct answer: yes.)
+- To change a value, how many **component** files change? (Correct answer: zero.)
+
+**3. Score it on the 7-point rubric** ([Prompt Validation protocol](./PROMPT_VALIDATION_EN.md)) vs a naive "build me a design-tokens system" prompt.
+
+---
+
+## 18. Localization Platform `registry`
+
+*Product class: localization / i18n platform · string catalog · content manager. Archetype ⑤ Registry.*
+
+### ① What this pattern is
+
+You're building a **localization product** — a registry of message keys, each with a translation per locale; the app references keys, never literal strings. It's a **Registry** — the key is the contract shared by the code and every translator. Get it right and "rename a key," "add a locale," "find untranslated keys" are registry ops. Get it wrong — the app hardcodes English strings — and translating means hunting literals across the codebase, and a copy tweak silently desyncs every translation.
+
+**Best for (product classes):**
+- Localization / i18n platforms
+- String catalogs
+- Content / copy management
+
+*Sweet-spot note:* any product shipping in more than one language or with copy managed apart from code; keys keep translations attached.
+
+### ② What the product must keep serving
+
+- "Rename `cta.signup` to `cta.getStarted` everywhere."
+- "Add a `ja` locale — fill from the `en` base."
+- "Mark `legacy.banner` deprecated."
+- "List every key missing a `de` translation."
+
+### ③ The effect of our structure
+
+| Product operation | Registry model | Naive (hardcoded strings) |
+|---|---|---|
+| Rename a key | Change the key; `validate` lists stale references | Grep for the English string across the code |
+| Add a locale | A new file keyed by the same keys | No mapping; translators guess context |
+| Edit the base copy | One entry; translations flagged stale | Silent desync; translations drift |
+| Find gaps | `validate` reports missing keys per locale | No way to know what's untranslated |
+
+### ④ Our prompt
+
+```
+Build the data layer for a localization / i18n product, editable by users and AI agents
+over its whole life.
+
+Requirements:
+1. keys.json is the registry of message keys: { key: { status, description } }.
+2. Each locale is a file under locales/ (e.g. en.json, ja.json) mapping key -> string.
+3. The app references a key only ("cta.getStarted"); never a hardcoded literal where a
+   key exists.
+4. status is active | deprecated.
+5. Provide ops.ts: addKey(key), renameKey(oldKey, newKey) that updates references,
+   addLocale(code, fillFrom), deprecate(key).
+6. Provide validate(): every referenced key is defined; report keys missing a translation
+   per locale; flag hardcoded strings where a key exists.
+7. When done, explain: to add a language, what you copy; to rename a key, what validate reports.
+```
+
+### ⑤ Our structure
+
+```
+i18n/
+├── keys.json
+├── locales/
+│   ├── en.json
+│   └── ja.json
+└── useT.ts
+```
+
+### ⑥ Our manifest
+
+```json
+// keys.json — the registry
+{
+  "cta.getStarted": { "status": "active", "description": "Primary CTA on the hero" },
+  "cta.signup":     { "status": "deprecated", "alias": "cta.getStarted" }
+}
+```
+
+```json
+// locales/en.json — keyed by the same keys, never by position
+{ "cta.getStarted": "Get started" }
+```
+
+Every locale file is keyed by `cta.getStarted`; rename the key once and `validate` finds any locale or component still on the old name.
+
+### ⑦ How your agent evaluates it
+
+**1. Run `validate()`** — every referenced key is defined; missing translations reported per locale; no hardcoded string where a key exists.
+
+**2. The three-question probe** — *key / new file / reported*:
+- What does the app reference — a literal string or a key? (Correct answer: a key.)
+- To add a language, do you touch component code? (Correct answer: no — add a locale file.)
+- Are untranslated keys discoverable? (Correct answer: yes — `validate` reports them.)
+
+**3. Score it on the 7-point rubric** ([Prompt Validation protocol](./PROMPT_VALIDATION_EN.md)) vs a naive "build me an i18n system" prompt.
+
+---
+
+## 19. Feature-Flag Platform `registry`
+
+*Product class: feature-flag platform · config / settings registry · experiment manager. Archetype ⑤ Registry.*
+
+### ① What this pattern is
+
+You're building a **feature-flag product** — a registry of named flags the app checks by name, with rules deciding each flag's value per environment or segment. It's a **Registry** — the flag name is a contract across the codebase. Get it right and "rename a flag," "archive a stale flag," "audit flag usage" are registry ops. Get it wrong — code checks a literal boolean or a magic string — and retiring a flag means grepping literals, and a renamed flag silently defaults everywhere it wasn't updated.
+
+**Best for (product classes):**
+- Feature-flag platforms
+- Config / settings registries
+- Experiment / A-B managers & entitlements
+
+*Sweet-spot note:* flags referenced from many call sites and rolled out over time; naming is what makes cleanup safe.
+
+### ② What the product must keep serving
+
+- "Rename `new_checkout` to `checkout_v2`."
+- "Archive `beta_banner` — it's at 100%, keep the history."
+- "Add a `staging` override for `dark_mode`."
+- "Find code still referencing a removed flag."
+
+### ③ The effect of our structure
+
+| Product operation | Registry model | Naive (literal checks) |
+|---|---|---|
+| Rename a flag | Change the key; `validate` lists stale references | Grep a magic string; miss one, mis-gate a feature |
+| Archive a flag | Mark `archived`; `validate` warns on lingering use | Delete it; every check silently defaults |
+| Add an env override | An override map keyed by flag name | Fork the config; drift between envs |
+| Audit usage | Every check is a name → countable | Literals scattered, unauditable |
+
+### ④ Our prompt
+
+```
+Build the data layer for a feature-flag product, editable by users and AI agents over its
+whole life.
+
+Requirements:
+1. flags.json is the registry: { name: { type, default, status } }. status is
+   active | archived.
+2. The app checks a flag by name only; never a literal boolean or magic string where a
+   flag exists.
+3. Environment overrides live in envs/<env>.json as maps keyed by flag name.
+4. Provide ops.ts: addFlag(name, default), renameFlag(oldName, newName) updating references,
+   archive(name), setOverride(env, name, value).
+5. Provide validate(): every referenced flag is defined; archived flags are unreferenced;
+   flag it if code uses a literal where a flag exists.
+6. When done, explain: to retire a flag, what validate checks; to override per env, which file.
+```
+
+### ⑤ Our structure
+
+```
+flags/
+├── flags.json
+├── envs/
+│   └── staging.json
+└── useFlag.ts
+```
+
+### ⑥ Our manifest
+
+```json
+// flags.json
+{
+  "checkout_v2": { "type": "bool", "default": false, "status": "active" },
+  "new_checkout": { "type": "bool", "default": false, "status": "archived", "alias": "checkout_v2" }
+}
+```
+
+```json
+// envs/staging.json — overrides by flag name
+{ "checkout_v2": true }
+```
+
+Every call site checks `checkout_v2` by name; archive the old `new_checkout` and `validate` flags any code still referencing it.
+
+### ⑦ How your agent evaluates it
+
+**1. Run `validate()`** — every referenced flag is defined; archived flags unreferenced; no literal where a flag exists.
+
+**2. The three-question probe** — *name / reported / one file*:
+- What does the code check — a literal or a flag name? (Correct answer: a flag name.)
+- After archiving a flag, are lingering references reported? (Correct answer: yes.)
+- To override a flag in staging, which one file? (Correct answer: `envs/staging.json`.)
+
+**3. Score it on the 7-point rubric** ([Prompt Validation protocol](./PROMPT_VALIDATION_EN.md)) vs a naive "build me a feature-flag system" prompt.
+
+---
+
+## 20. Prompt / Template Library `registry`
+
+*Product class: prompt library · template gallery · snippet / scaffold manager. Archetype ⑤ Registry.*
+
+### ① What this pattern is
+
+You're building a **template product** — a registry of named, reusable text artifacts that users browse, filter by category, and insert by id. It's a **Registry** (with a light ordering for "featured") — the id is the contract, and a category is a foreign key. Get it right and "add a template," "rename one," "recategorize," "feature-order" are registry ops, and adding a template touches no existing file. Get it wrong — templates in a big array referenced by position — and reordering breaks every "insert template #3" reference.
+
+**Best for (product classes):**
+- Prompt / template libraries
+- Snippet & scaffold managers
+- Reusable content-block libraries
+
+*Sweet-spot note:* libraries that grow to dozens of items and get curated; id + category keep every reference stable as the set changes.
+
+### ② What the product must keep serving
+
+- "Add a *FAQ page* template."
+- "Rename *landing-v1* to *landing*."
+- "Deprecate the old *pricing* template — keep the file."
+- "Move *onboarding* into the *growth* category; feature it first."
+
+### ③ The effect of our structure
+
+| Product operation | Registry model | Naive (positional array) |
+|---|---|---|
+| Add a template | Create one file with frontmatter — no existing file changes | Splice the array; renumber references |
+| Rename / deprecate | Change the id/status; `validate` finds stale references | Position shifts; "template #3" now wrong |
+| Recategorize | Change the `category` foreign key | Re-tag by hand across the array |
+| Feature-order | Reorder ids in `featuredOrder` | Position drift in the featured list |
+
+### ④ Our prompt
+
+```
+Build the data layer for a template / prompt library, editable by users and AI agents
+over its whole life.
+
+Requirements:
+1. Each template is a markdown file under templates/ with frontmatter { id, title,
+   category, status, featured }; the body is the template content.
+2. categories.json is a registry of categories { id, name, order }.
+3. manifest.json holds featuredOrder (ids) and defaultSort.
+4. Everything references a template by id and a category by its id (a foreign key); never
+   by array position.
+5. status is published | draft; draft templates are hidden but their files are kept.
+6. Provide ops.ts: addTemplate(id, file), rename(oldId, newId), deprecate(id),
+   recategorize(id, categoryId).
+7. Provide validate(): template ids unique; every category id exists in categories.json;
+   every featuredOrder id exists.
+8. When done, explain: to add a template, what existing files change; to reorder featured,
+   which one line.
+```
+
+### ⑤ Our structure
+
+```
+template-gallery/
+├── manifest.json
+├── categories.json
+├── templates/
+│   ├── landing-prompt.md
+│   └── pricing-prompt.md
+└── TemplateGallery.tsx
+```
+
+### ⑥ Our manifest
+
+```
+// templates/landing-prompt.md — self-describing frontmatter
+---
+id: landing-prompt
+title: Landing Page Prompt
+category: marketing
+status: published
+featured: true
+---
+Build the data layer for a marketing landing page... (template body)
+```
+
+```json
+// manifest.json — curation state only, never content
+{ "featuredOrder": ["landing-prompt", "pricing-prompt"], "defaultSort": "category" }
+```
+
+Add `faq-prompt.md` with its frontmatter and it appears under its category automatically — no existing file changes, because nothing indexes templates by position.
+
+### ⑦ How your agent evaluates it
+
+**1. Run `validate()`** — template ids unique; every `category` exists in `categories.json`; every `featuredOrder` id exists.
+
+**2. The three-question probe** — *no / id / one line*:
+- To add a template, do any existing files change? (Correct answer: no.)
+- What does "featured" reference — a position or an id? (Correct answer: an id.)
+- To reorder featured, which one line changes? (Correct answer: `featuredOrder`.)
+
+**3. Score it on the 7-point rubric** ([Prompt Validation protocol](./PROMPT_VALIDATION_EN.md)) vs a naive "build me a template gallery" prompt.
 
 ---
 
 ## Universal Constraint Prompt
 
-Before starting any AI-agent-editable UI project, you can copy the following constraint prompt to the beginning of a Claude Code conversation:
-
-```
-This UI will be repeatedly edited by humans and AI agents, so don't just optimize for one-time generation.
-
-Follow these structural principles:
-1. Do not hardcode all content in a single TSX/JSX file
-2. Copy that is frequently edited goes in md/mdx files
-3. Objects that are frequently reordered, hidden, or referenced go in independent json/mdx files (one file per object)
-4. Use manifest.json to manage order, status, and file references — manifest is the "table of contents" for the entire structure
-5. Each object has a stable string id; do not use array index, title, or label as identity
-6. Rendering components read content from manifest and files; do not hardcode order or copy inside the component
-7. Provide ops/helper functions: move, hide, show, validate
-8. validate checks file existence, id uniqueness, and referential integrity — treat it as a filesystem foreign key constraint
-9. Make it possible for a person to quickly find the object they want to change by looking at the filename in their editor
-10. When done, explain: for each type of future change, which file should be edited
-```
-
----
-
-## 12. Checkout / Purchase Flow `workflow`
-
-**Best for:** E-commerce checkout, SaaS upgrade purchases, multi-step payments, enterprise procurement flows
-
-**Most likely future edits:** Reorder steps, add an upsell step, hide the coupon module, edit per-step copy, differentiate B2B/B2C flows
-
-**File structure:**
-```
-checkout-flow/
-├── manifest.json          # steps, sequence, modules
-├── steps/
-│   ├── cart.md
-│   ├── shipping.md
-│   ├── payment.md
-│   └── confirmation.md
-├── modules/
-│   ├── coupon.json        # optional module, independent toggle
-│   └── upsell.json
-├── ops.ts
-└── CheckoutFlow.tsx
-```
-
-**Manifest example:**
-```json
-{
-  "steps": {
-    "cart":         { "file": "steps/cart.md",         "status": "visible", "required": true },
-    "shipping":     { "file": "steps/shipping.md",     "status": "visible", "required": true },
-    "payment":      { "file": "steps/payment.md",      "status": "visible", "required": true },
-    "confirmation": { "file": "steps/confirmation.md", "status": "visible", "required": true }
-  },
-  "sequence": ["cart", "shipping", "payment", "confirmation"],
-  "modules": {
-    "coupon": { "file": "modules/coupon.json", "status": "hidden" },
-    "upsell": { "file": "modules/upsell.json", "status": "visible" }
-  }
-}
-```
-
-**3-Dimension Evaluation:**
-
-| Dimension | Design choice | Score |
-|-----------|--------------|-------|
-| Human edits | Step IDs like `"cart-review"`, `"payment"` are semantic; validation rules for each step are explicitly defined in step JSON — immediately readable | ✅ |
-| Algorithm edits | `stepOrder` stores only IDs; skipping or disabling a step doesn't affect other steps; validate can check required steps aren't skipped | ✅ |
-| Model reads | Editing a step's copy or validation rules only requires reading that step JSON; checkout flow configuration is separated from step content | ✅ |
-
-
-**Claude Code Prompt:**
-```
-Implement a checkout flow where each step and each optional module can be independently controlled.
-
-Requirements:
-1. Each step's description copy is an independent markdown file under steps/
-2. manifest.json manages the steps object (id, file, status, required), sequence array, and modules object
-3. Optional modules (coupon, upsell, etc.) use independent json files under modules/ and are toggled via status
-4. Each step has a stable string id; do not use array position
-5. CheckoutFlow.tsx renders steps in sequence order and renders status=visible modules at appropriate positions
-6. User's current step state is stored in runtime state, not written back to manifest
-7. Provide moveStep(id, afterId), hideModule(id), showModule(id), validateCheckoutFlow()
-8. validateCheckoutFlow checks: required steps cannot be hidden, all ids in sequence exist, module ids unique
-9. When done, explain: to hide the coupon module for enterprise users, which file and which field to change
-```
-
----
-
-## 13. AI Chat Prompt Presets `prompt-library`
-
-**Best for:** AI assistant configuration pages, system prompt management, role preset libraries, product built-in AI features
-
-**Most likely future edits:** Add a new preset, edit a system prompt, adjust categories, hide experimental presets, restore a previous proposal
-
-**File structure:**
-```
-ai-chat/
-├── manifest.json
-├── presets/
-│   ├── writing-coach.md      # frontmatter: id, title, category, status
-│   ├── code-reviewer.md      # body is the system prompt
-│   └── product-strategist.md
-├── branches/
-│   └── proposal-a.json       # conversation branch metadata
-└── ChatApp.tsx
-```
-
-**Manifest example:**
-```
-// presets/writing-coach.md:
----
-id: writing-coach
-title: Writing Coach
-category: writing
-status: visible
----
-You are a professional writing coach focused on helping users... (system prompt body)
-
-// manifest.json:
-{
-  "presetOrder": ["writing-coach", "code-reviewer", "product-strategist"],
-  "categories": ["writing", "coding", "product"],
-  "activePresetId": "writing-coach"
-}
-```
-
-**3-Dimension Evaluation:**
-
-| Dimension | Design choice | Score |
-|-----------|--------------|-------|
-| Human edits | Preset IDs like `"code-review"`, `"summarize"` are semantic; category grouping gives a clear overview | ✅ |
-| Algorithm edits | `presets` object is O(1) lookup; adding/hiding a preset doesn't affect other preset files; category is a foreign key reference that validate can check | ✅ |
-| Model reads | Editing a preset's prompt content only requires reading that preset's file; adjusting category order only reads the manifest | ✅ |
-
-
-**Claude Code Prompt:**
-```
-Implement an AI chat app with prompt presets, where preset content must be independently editable.
-
-Requirements:
-1. Each preset is an independent markdown file under presets/, with frontmatter containing id, title, category, status — the body is the full system prompt
-2. manifest.json manages presetOrder, categories enum, and activePresetId
-3. Each preset has a stable string id (e.g. "writing-coach"); do not use array position
-4. Conversation branches use independent json files under branches/ (id, name, createdAt, description)
-5. ChatApp.tsx reads the md file content corresponding to activePresetId and uses it as the system prompt
-6. Presets with status=hidden are not shown in the selector, but files are kept
-7. Provide validatePresets(): ids unique, category is in the enum, status values are valid
-8. Implement branch switching: restore corresponding conversation metadata via branch id
-9. When done, explain: to edit the "Writing Coach" system prompt, which file to change
-```
-
----
-
-## 14. Template Gallery `prompt-library`
-
-**Best for:** Prompt template libraries, design system starters, project scaffolding, reusable content block libraries
-
-**Most likely future edits:** Add a new template, edit template content, filter by category, reorder featured templates, hide draft templates
-
-**File structure:**
-```
-template-gallery/
-├── manifest.json
-├── templates/
-│   ├── landing-page-prompt.md      # frontmatter: id, title, category, status, featured
-│   ├── pricing-page-prompt.md
-│   └── onboarding-flow-prompt.md
-├── categories.json
-└── TemplateGallery.tsx
-```
-
-**Manifest example:**
-```
-// templates/landing-page-prompt.md:
----
-id: landing-page-prompt
-title: Landing Page Structured Prompt
-category: marketing
-status: published
-featured: true
----
-Implement a marketing landing page... (template body)
-
-// manifest.json:
-{
-  "featuredOrder": ["landing-page-prompt", "pricing-page-prompt"],
-  "defaultSort": "category"
-}
-```
-
-**3-Dimension Evaluation:**
-
-| Dimension | Design choice | Score |
-|-----------|--------------|-------|
-| Human edits | Template IDs use semantic slugs; category grouping is clear; each template's preview and actual content are in independent files | ✅ |
-| Algorithm edits | `templateOrder` stores only IDs; hiding a template doesn't delete the file; category is a foreign key reference that validate checks | ✅ |
-| Model reads | Modifying a template's content only requires reading that file; adjusting recommended order only reads the manifest | ✅ |
-
-
-**Claude Code Prompt:**
-```
-Implement a template / prompt gallery where template content must be independently editable.
-
-Requirements:
-1. Each template is an independent markdown file under templates/, with frontmatter containing id, title, category, status, featured — the body is the template content
-2. categories.json manages categories (id, name, order)
-3. manifest.json manages featuredOrder and defaultSort strategy
-4. Each template has a stable string id; do not use array position
-5. Templates with status=draft are not shown in the default list, but files are kept
-6. TemplateGallery.tsx supports filtering by category, with featured items pinned to the top
-7. Provide a copy function: clicking "Copy" writes the template body to the clipboard
-8. Provide validateTemplates(): ids unique, category exists in categories.json
-9. When done, explain: to add a new FAQ page template, which files to create or modify
-```
-
----
-
-## 15. Documentation Landing Page `content-section`
-
-**Best for:** Product documentation entry points, developer portal homepages, API docs navigation pages, technical documentation category pages
-
-**Most likely future edits:** Reorder categories, add a new documentation entry, hide an incomplete category, edit a category description
-
-**File structure:**
-```
-docs-home/
-├── manifest.json
-├── categories/
-│   ├── getting-started.md
-│   ├── api-reference.md
-│   └── guides.md
-└── DocsHomePage.tsx
-```
-
-**Manifest example:**
-```json
-{
-  "categories": {
-    "getting-started": {
-      "file": "categories/getting-started.md",
-      "status": "visible",
-      "links": ["quickstart", "installation", "first-project"]
-    },
-    "api-reference": {
-      "file": "categories/api-reference.md",
-      "status": "visible",
-      "links": ["auth-api", "users-api", "webhooks-api"]
-    },
-    "guides": {
-      "file": "categories/guides.md",
-      "status": "draft",
-      "links": []
-    }
-  },
-  "categoryOrder": ["getting-started", "api-reference", "guides"]
-}
-```
-
-**3-Dimension Evaluation:**
-
-| Dimension | Design choice | Score |
-|-----------|--------------|-------|
-| Human edits | Section IDs like `"quick-start"`, `"api-reference"` are semantic; each section's links and description live in `.md` files | ✅ |
-| Algorithm edits | `sequence` stores only IDs; hide/show a section doesn't affect others; validate checks all referenced paths exist | ✅ |
-| Model reads | Editing a section's description only requires reading that `.md` file; adjusting order only reads the manifest | ✅ |
-
-
-**Claude Code Prompt:**
-```
-Implement a docs landing page, designed with structure in mind for future documentation expansion.
-
-Requirements:
-1. Each category's introductory copy is an independent markdown file under categories/
-2. manifest.json manages the categories object (id, file, status, links array) and categoryOrder
-3. The links array stores the doc ids under that category (for navigation and validation)
-4. Categories with status=draft are not rendered, but files are kept
-5. DocsHomePage.tsx renders the corresponding markdown content and links in categoryOrder order
-6. Provide moveCategory(id, afterId), hideCategory(id), validateDocsHome()
-7. validateDocsHome checks: whether doc ids in the links array point to actually existing doc pages (path check)
-8. When done, explain: to add a new "Integrations" category, which files to create or modify
-```
-
----
-
-## 16. Analytics Report Page `config-driven`
-
-**Best for:** Data analysis reports, weekly operations reports, user behavior analysis, KPI dashboard reports
-
-**Most likely future edits:** Reorder sections, replace a chart, edit metric explanation copy, hide an analysis module, generate different versions of a report
-
-**File structure:**
-```
-report/
-├── manifest.json
-├── sections/
-│   ├── summary.md
-│   ├── acquisition.json
-│   ├── retention.json
-│   └── conclusion.md
-├── charts/
-│   ├── acquisition-chart.json
-│   └── retention-chart.json
-└── ReportPage.tsx
-```
-
-**Manifest example:**
-```json
-{
-  "sections": {
-    "summary":     { "file": "sections/summary.md",     "type": "narrative", "status": "visible" },
-    "acquisition": { "file": "sections/acquisition.json","type": "chart",     "status": "visible" },
-    "retention":   { "file": "sections/retention.json", "type": "chart",     "status": "hidden"  },
-    "conclusion":  { "file": "sections/conclusion.md",  "type": "narrative", "status": "visible" }
-  },
-  "sectionOrder": ["summary", "acquisition", "conclusion"]
-}
-```
-
-**3-Dimension Evaluation:**
-
-| Dimension | Design choice | Score |
-|-----------|--------------|-------|
-| Human edits | Widget IDs like `"dau-trend"`, `"conversion-funnel"` are semantic; data source configuration in widget JSON is human-readable | ✅ |
-| Algorithm edits | `widgetOrder` stores only IDs; disabling a widget doesn't affect others; layout is separated from widget definitions | ✅ |
-| Model reads | Modifying a chart's configuration only requires reading that widget JSON; adjusting report layout only reads layout/manifest | ✅ |
-
-
-**Claude Code Prompt:**
-```
-Implement an analytics report page with report content and chart configuration separated.
-
-Requirements:
-1. Narrative sections (analysis commentary, summary, conclusion) use independent md files
-2. Chart sections use independent json files containing chart type, data source, and config
-3. manifest.json manages the sections object (id, file, type, status) and sectionOrder
-4. Each section has a stable string id; do not use array position
-5. Sections with status=hidden are not rendered, but files are kept (used to generate different audience versions)
-6. ReportPage.tsx selects the appropriate rendering component based on section type (NarrativeBlock / ChartBlock)
-7. Provide moveSection(id, afterId), hideSection(id), validateReport()
-8. validateReport checks: ids unique, files exist, type values are valid (narrative/chart/table)
-9. When done, explain: if an analyst wants to edit the "User Retention" commentary text, which file to change
-```
-
----
-
-## 17. Component Gallery / Design System Docs `collection`
-
-**Best for:** Component library documentation, design system showcase pages, UI Kit references, internal design system sites
-
-**Most likely future edits:** Add component documentation, edit usage examples, reorder display, hide incomplete components, add variant demos for a component
-
-**File structure:**
-```
-design-system-docs/
-├── manifest.json
-├── components/
-│   ├── button.mdx          # frontmatter: id, title, status, category
-│   ├── card.mdx
-│   └── modal.mdx
-├── examples/
-│   ├── button-basic.tsx
-│   └── button-loading.tsx
-└── DesignSystemPage.tsx
-```
-
-**Manifest example:**
-```
-// components/button.mdx:
----
-id: button
-title: Button
-status: stable
-category: actions
-exampleRefs: [button-basic, button-loading]
----
-The Button component is used to trigger actions... (documentation body)
-
-// manifest.json:
-{
-  "componentOrder": ["button", "card", "modal"],
-  "categories": ["actions", "layout", "feedback"],
-  "statusOptions": ["stable", "beta", "deprecated", "draft"]
-}
-```
-
-**3-Dimension Evaluation:**
-
-| Dimension | Design choice | Score |
-|-----------|--------------|-------|
-| Human edits | Component IDs like `"button"`, `"modal"` are semantic; category grouping matches design system taxonomy | ✅ |
-| Algorithm edits | `components` object is O(1) lookup; adding a component only requires adding a file and updating the manifest — doesn't affect other components | ✅ |
-| Model reads | Viewing/editing a component's API documentation only requires reading that file; adjusting category order only reads the manifest | ✅ |
-
-
-**Claude Code Prompt:**
-```
-Implement a design system docs page where component documentation can be independently edited.
-
-Requirements:
-1. Each component's documentation is an independent mdx file under components/, with frontmatter containing id, title, status, category, and an exampleRefs array
-2. Each example is an independent tsx file under examples/, with an id corresponding to the frontmatter's exampleRefs
-3. manifest.json manages componentOrder, categories enum, and statusOptions enum
-4. Components with status=draft are not shown by default; components with status=deprecated are shown but marked with a warning
-5. DesignSystemPage.tsx renders per manifest and supports filtering by category
-6. Provide validateDesignDocs(): files referenced by exampleRefs actually exist, category is in the enum, ids unique
-7. When done, explain: to add a new "disabled" state example for the Button component, which files to create or modify
-```
-
----
-
-## 18. Email Template Builder `workflow`
-
-**Best for:** Marketing email template management, transactional email design, email A/B testing, email content operations
-
-**Most likely future edits:** Edit a block's copy, reorder blocks, hide the promotional block, replace a CTA, generate different versions
-
-**File structure:**
-```
-email-template/
-├── manifest.json
-├── blocks/
-│   ├── header.md
-│   ├── intro.md
-│   ├── offer.md
-│   └── footer.md
-├── variables.json           # replaceable variable definitions
-└── EmailPreview.tsx
-```
-
-**Manifest example:**
-```json
-{
-  "blocks": {
-    "header": { "file": "blocks/header.md", "type": "header",  "status": "visible" },
-    "intro":  { "file": "blocks/intro.md",  "type": "section", "status": "visible" },
-    "offer":  { "file": "blocks/offer.md",  "type": "section", "status": "hidden"  },
-    "footer": { "file": "blocks/footer.md", "type": "footer",  "status": "visible" }
-  },
-  "sequence": ["header", "intro", "footer"]
-}
-```
-
-**3-Dimension Evaluation:**
-
-| Dimension | Design choice | Score |
-|-----------|--------------|-------|
-| Human edits | Block IDs like `"header"`, `"promo-banner"` are semantic; each block's copy is in an independent file | ✅ |
-| Algorithm edits | `sequence` stores only IDs; swapping/hiding email blocks doesn't affect other blocks; validate checks referential integrity | ✅ |
-| Model reads | Editing header copy only requires reading the header file; adjusting email structure only reads the manifest | ✅ |
-
-
-**Claude Code Prompt:**
-```
-Implement an email template builder where each block can be independently edited and controlled.
-
-Requirements:
-1. Each email block is an independent markdown file under blocks/
-2. manifest.json manages the blocks object (id, file, type, status) and sequence array
-3. variables.json defines replaceable variables (e.g. {{firstName}}, {{productName}}), containing id, label, defaultValue
-4. sequence only includes currently active blocks; hidden blocks keep their files but are not in the sequence
-5. EmailPreview.tsx renders blocks in sequence order and replaces variable placeholders
-6. Provide moveBlock(id, afterId), hideBlock(id), showBlock(id), validateEmailTemplate()
-7. validateEmailTemplate checks: ids unique, files exist, all ids in sequence are in blocks
-8. Provide a preview feature that fills variables with defaultValue from variables.json
-9. When done, explain: for a marketer who wants to hide the offer block to generate a non-promotional version, which file to change
-```
-
----
-
-## 19. User Profile Page `config-driven`
-
-**Best for:** User home pages, author pages, public profiles, designer portfolio pages
-
-**Most likely future edits:** Reorder sections, hide a section, add editable fields, differentiate public/private sections, edit empty state copy
-
-**File structure:**
-```
-profile-page/
-├── manifest.json
-├── sections/
-│   ├── bio.md
-│   ├── activity.json
-│   ├── projects.json
-│   └── empty-states.md
-└── ProfilePage.tsx
-```
-
-**Manifest example:**
-```json
-{
-  "sections": {
-    "bio":      { "file": "sections/bio.md",          "type": "narrative", "visibility": "public",  "status": "visible" },
-    "projects": { "file": "sections/projects.json",   "type": "grid",      "visibility": "public",  "status": "visible" },
-    "activity": { "file": "sections/activity.json",   "type": "feed",      "visibility": "private", "status": "hidden"  }
-  },
-  "sectionOrder": ["bio", "projects"]
-}
-```
-
-**3-Dimension Evaluation:**
-
-| Dimension | Design choice | Score |
-|-----------|--------------|-------|
-| Human edits | Section IDs like `"bio"`, `"projects"`, `"experience"` are semantic; which sections are publicly visible is controlled by the `status` field | ✅ |
-| Algorithm edits | `sectionOrder` stores only IDs; showing/hiding a section only changes `status` — doesn't affect other sections' content files | ✅ |
-| Model reads | Editing bio content only requires reading the bio file; profile configuration and section content are completely separated | ✅ |
-
-
-**Claude Code Prompt:**
-```
-Implement a user profile page where sections can be independently controlled and edited.
-
-Requirements:
-1. Each section chooses a file format based on content type: long copy uses md, structured data uses json
-2. manifest.json manages the sections object (id, file, type, visibility, status) and sectionOrder
-3. visibility distinguishes public/private (private sections are only visible to the profile owner)
-4. Sections with status=hidden are not rendered, but files are kept
-5. ProfilePage.tsx renders in sectionOrder order and controls private section visibility based on current user vs guest
-6. empty-states.md centrally manages the empty state copy for each section
-7. Provide moveSection(id, afterId), toggleVisibility(id), validateProfilePage()
-8. validateProfilePage checks: ids unique, type values valid, visibility values valid
-9. When done, explain: to move the Projects section before Bio, which file and which field to change
-```
-
----
-
-## 20. Admin List / Resource Management `config-driven`
-
-**Best for:** Admin user lists, resource management tables, content moderation pages, data management dashboards
-
-**Most likely future edits:** Reorder table columns, hide columns, add row actions, edit filters, change empty state copy, add new bulk actions
-
-**File structure:**
-```
-admin-users/
-├── manifest.json
-├── columns.json             # column definitions
-├── filters.json             # filter options
-├── actions.json             # row actions + bulk actions
-├── copy/
-│   ├── empty-state.md
-│   └── delete-confirmation.md
-└── AdminUsersPage.tsx
-```
-
-**Manifest example:**
-```json
-{
-  "resource": "users",
-  "columnsFile": "columns.json",
-  "filtersFile": "filters.json",
-  "actionsFile": "actions.json"
-}
-
-// columns.json (excerpt):
-[
-  { "id": "name",       "label": "Name",       "visible": true,  "sortable": true,  "width": "200px" },
-  { "id": "email",      "label": "Email",      "visible": true,  "sortable": true,  "width": "240px" },
-  { "id": "created-at", "label": "Joined",     "visible": true,  "sortable": true,  "width": "160px" },
-  { "id": "last-login", "label": "Last Login", "visible": false, "sortable": true,  "width": "160px" }
-]
-```
-
-**3-Dimension Evaluation:**
-
-| Dimension | Design choice | Score |
-|-----------|--------------|-------|
-| Human edits | Column IDs like `"email"`, `"created-at"` are semantic; filter IDs like `"status-filter"` are immediately clear | ✅ |
-| Algorithm edits | Columns/filters objects are each O(1) lookup; hiding/showing a column doesn't affect data; `columnOrder` stores only IDs | ✅ |
-| Model reads | Adjusting a column's display config only requires reading the columns config; adding a new filter only changes the filters config | ✅ |
-
-
-**Claude Code Prompt:**
-```
-Implement an admin resource management page with columns, filters, and actions separated into config files.
-
-Requirements:
-1. columns.json manages all columns (id, label, visible, sortable, width)
-2. filters.json manages filter options (id, label, type, options)
-3. actions.json manages row actions and bulk actions (id, label, icon, confirmRequired)
-4. Long copy (empty state, confirmation dialog text) goes in independent markdown files under copy/
-5. Each config item has a stable string id; do not use array position
-6. AdminUsersPage.tsx reads these configs to render the table
-7. Provide moveColumn(id, afterId), hideColumn(id), showColumn(id), validateAdminPage()
-8. validateAdminPage checks: column/filter/action ids globally unique, actions with confirmRequired have a corresponding confirmation copy file in copy/
-9. When done, explain: to add a new "Ban User" row action, which files to modify
-```
-
----
-
-## 21. Workflow Builder `config-driven`
-
-**Best for:** Automation flow designers, Trigger-Action configuration, no-code workflows, agent task orchestration
-
-**Most likely future edits:** Add a node, edit trigger/action config, hide disabled nodes, validate node connections, allow an agent to precisely edit a specific step
-
-**File structure:**
-```
-workflow-builder/
-├── manifest.json
-├── nodes/
-│   ├── trigger-new-lead.json
-│   ├── action-send-email.json
-│   └── condition-has-budget.json
-├── edges.json               # node connection relationships
-├── nodeRegistry.ts          # type → component mapping
-├── ops.ts
-└── WorkflowBuilder.tsx
-```
-
-**Manifest example:**
-```json
-{
-  "workflowId": "lead-nurture",
-  "name": "Lead Nurture Flow",
-  "status": "active"
-}
-
-// nodes/action-send-email.json:
-{
-  "id": "action-send-email",
-  "type": "action",
-  "label": "Send Email",
-  "status": "enabled",
-  "config": { "templateId": "welcome-email", "delay": "1d" }
-}
-
-// edges.json:
-[
-  { "id": "e1", "source": "trigger-new-lead", "target": "condition-has-budget" },
-  { "id": "e2", "source": "condition-has-budget", "target": "action-send-email" }
-]
-```
-
-**3-Dimension Evaluation:**
-
-| Dimension | Design choice | Score |
-|-----------|--------------|-------|
-| Human edits | Node IDs like `"trigger-webhook"`, `"filter-condition"` are semantic; edges reference node IDs via `sourceId`/`targetId` — not positions | ✅ |
-| Algorithm edits | `nodes` object is O(1) lookup; adding/removing a node only updates nodes and related edges; node positions and connection relationships are separated | ✅ |
-| Model reads | Modifying a node's configuration only requires reading that node file; checking workflow connections only reads the edges config | ✅ |
-
-
-**Claude Code Prompt:**
-```
-Implement a workflow builder where each node and connection relationship can be independently managed.
-
-Requirements:
-1. Each node is an independent json file under nodes/, containing id, type, label, status, and a config object
-2. edges.json manages all connections (id, source node id, target node id)
-3. manifest.json manages workflow metadata (id, name, status)
-4. nodeRegistry.ts maps node.type to the corresponding rendering and execution component
-5. node status supports enabled / disabled / draft
-6. WorkflowBuilder.tsx reads all node files and edges.json to render the flow diagram
-7. Provide addNode(node), updateNodeConfig(id, config), disableNode(id), validateWorkflow()
-8. validateWorkflow checks: node ids unique, source/target ids in edges all exist, type is in the registry
-9. When done, explain: to change the "Send Email" node's template from welcome-email to follow-up-email, which file to change
-```
-
----
-
-## 22. Changelog / Release Notes `collection`
-
-**Best for:** Product update logs, version release notes, What's New pages, API change records
-
-**Most likely future edits:** Add a release, edit a release note, filter by version/tag, hide draft releases
-
-**File structure:**
-```
-changelog/
-├── manifest.json
-├── releases/
-│   ├── 2026-06-12.mdx      # frontmatter: id, date, version, status, tags
-│   ├── 2026-05-15.mdx
-│   └── 2026-05-01.mdx
-└── ChangelogPage.tsx
-```
-
-**Manifest example:**
-```
-// releases/2026-06-12.mdx:
----
-id: release-2026-06-12
-date: 2026-06-12
-version: 2.1.0
-status: published
-tags: [feature, improvement]
-breaking: false
----
-## New Features
-- Support for manifest.json structured management... (body)
-
-// manifest.json:
-{
-  "defaultSort": "date-desc",
-  "tagOptions": ["feature", "fix", "improvement", "breaking", "deprecation"]
-}
-```
-
-**3-Dimension Evaluation:**
-
-| Dimension | Design choice | Score |
-|-----------|--------------|-------|
-| Human edits | Entry IDs like `"v2-1-0"`, `"2026-06-hotfix"` use semantic version/date slugs; `tags` field marks change type — immediately readable | ✅ |
-| Algorithm edits | `entries` object is O(1) lookup; `entryOrder` controls display order; pinning/unpinning an entry doesn't affect others | ✅ |
-| Model reads | Editing a version's release notes only requires reading that file; adjusting pinned order only reads the manifest | ✅ |
-
-
-**Claude Code Prompt:**
-```
-Implement a changelog page where each release can be independently maintained.
-
-Requirements:
-1. Each release is an independent mdx file under releases/, with frontmatter containing id, date, version, status, tags, breaking
-2. manifest.json manages the defaultSort strategy and tagOptions enum
-3. Each release has a stable string id (format like "release-2026-06-12"); do not use array position
-4. Releases with status=draft are not shown, but files are kept
-5. ChangelogPage.tsx reads all release frontmatter, sorts by defaultSort, supports filtering by tag
-6. Releases with breaking=true display a prominent warning badge
-7. Provide validateChangelog(): ids unique, date format is valid, all tags are in the tagOptions enum
-8. When done, explain: to publish a new version release note, which files to create or modify
-```
-
----
-
-## 23. Course / Lesson Page `workflow`
-
-**Best for:** Online courses, tutorial sequences, step-by-step learning paths, internal training materials
-
-**Most likely future edits:** Reorder lessons, add a module, hide draft lessons, edit lesson content, allow teachers to edit directly
-
-**File structure:**
-```
-course/
-├── manifest.json
-├── modules/
-│   ├── intro.json            # references lesson ids
-│   └── advanced.json
-├── lessons/
-│   ├── what-is-ai.mdx       # frontmatter: id, title, module, status, duration
-│   ├── prompt-basics.mdx
-│   └── agent-workflows.mdx
-├── quizzes/
-│   └── prompt-basics.json   # linked via lesson id
-└── CoursePage.tsx
-```
-
-**Manifest example:**
-```
-// lessons/prompt-basics.mdx:
----
-id: prompt-basics
-title: Prompt Basics
-module: intro
-status: published
-duration: "15min"
-quizRef: prompt-basics-quiz
----
-Lesson content...
-
-// modules/intro.json:
-{
-  "id": "intro",
-  "title": "Introduction Module",
-  "lessonOrder": ["what-is-ai", "prompt-basics"]
-}
-
-// manifest.json:
-{ "moduleOrder": ["intro", "advanced"] }
-```
-
-**3-Dimension Evaluation:**
-
-| Dimension | Design choice | Score |
-|-----------|--------------|-------|
-| Human edits | Module IDs like `"intro"`, `"advanced"` and lesson IDs like `"what-is-x"`, `"hands-on"` are semantic; the nested structure is intuitive | ✅ |
-| Algorithm edits | Modules and lessons each have independent IDs; moving a lesson to another module only changes that module's `lessonOrder` — no file movement; validate checks lesson IDs are globally unique | ✅ |
-| Model reads | Editing a lesson's content only requires reading that file; adjusting course structure only reads manifest + module JSON | ✅ |
-
-
-**Claude Code Prompt:**
-```
-Implement a course / lesson page where course content can be continuously maintained.
-
-Requirements:
-1. Each lesson is an independent mdx file under lessons/, with frontmatter containing id, title, module, status, duration, and quizRef (optional)
-2. Each module is an independent json file under modules/, containing id, title, and a lessonOrder array
-3. Quizzes are independent json files under quizzes/, linked via the quizRef in lesson frontmatter
-4. manifest.json manages the moduleOrder array
-5. Lessons with status=draft are not shown to students, but files are kept
-6. CoursePage.tsx renders modules in moduleOrder order, and renders lessons in lessonOrder order
-7. Provide moveLesson(id, moduleId, afterId), hideLesson(id), validateCourse()
-8. validateCourse checks: lesson ids globally unique, lesson ids referenced by modules exist, files referenced by quizRef exist
-9. When done, explain: if a teacher wants to edit the "Prompt Basics" lesson content, which file to change
-```
-
----
-
-## 24. Comparison / Competitive Matrix `config-driven`
-
-**Best for:** Competitor feature comparisons, solution selection pages, SaaS vs. competitor tables, product differentiation showcases
-
-**Most likely future edits:** Add a competitor, edit a feature row, reorder groups, hide a sensitive row, edit cell notes, generate versions for different audiences
-
-**File structure:**
-```
-comparison/
-├── manifest.json
-├── competitors.json          # competitor definitions
-├── feature-groups/
-│   ├── collaboration.json
-│   ├── security.json
-│   └── pricing.json
-├── notes/
-│   └── security-sso.md      # long notes, referenced by row id
-└── ComparisonPage.tsx
-```
-
-**Manifest example:**
-```json
-{
-  "groupOrder": ["collaboration", "security", "pricing"],
-  "visibleCompetitors": ["us", "competitor-a", "competitor-b"]
-}
-
-// competitors.json:
-[
-  { "id": "us",           "name": "Us",           "status": "visible", "highlighted": true },
-  { "id": "competitor-a", "name": "Competitor A", "status": "visible", "highlighted": false },
-  { "id": "competitor-b", "name": "Competitor B (legacy)", "status": "hidden", "highlighted": false }
-]
-
-// feature-groups/security.json (excerpt):
-{
-  "id": "security",
-  "title": "Security",
-  "rows": [
-    {
-      "id": "sso",
-      "label": "Single Sign-On (SSO)",
-      "status": "visible",
-      "noteRef": "security-sso",
-      "values": { "us": "✓", "competitor-a": "Enterprise only", "competitor-b": "✗" }
-    }
-  ]
-}
-```
-
-**3-Dimension Evaluation:**
-
-| Dimension | Design choice | Score |
-|-----------|--------------|-------|
-| Human edits | Product IDs like `"our-product"`, `"competitor-a"` and feature IDs like `"ai-editing"`, `"collaboration"` are semantic; the matrix structure is clear | ✅ |
-| Algorithm edits | `productOrder` and `featureOrder` control column and row ordering independently; adding a new product column only requires creating a file + updating the manifest | ✅ |
-| Model reads | Updating a product's data only requires reading that product JSON; adjusting feature row order only reads the manifest's `featureOrder` | ✅ |
-
-
-**Claude Code Prompt:**
-```
-Implement a competitive comparison page where competitors and feature rows can be independently managed.
-
-Requirements:
-1. competitors.json manages all competitors (id, name, status, highlighted); highlighted marks our product for visual emphasis
-2. Each feature group is an independent json file under feature-groups/, containing id, title, and a rows array
-3. Each row contains id, label, status, noteRef (optional), and a values object (key is competitor id)
-4. Long notes go in independent markdown files under notes/, referenced by rows via noteRef
-5. manifest.json manages groupOrder and visibleCompetitors array
-6. Hidden competitors and rows are not rendered, but files are kept
-7. ComparisonPage.tsx only renders columns for competitors in visibleCompetitors
-8. Provide validateComparison(): competitor keys in row values all exist in competitors.json, files referenced by noteRef exist, ids unique
-9. When done, explain: to hide the "Competitor B (legacy)" column, which file and which field to change
-```
-
----
-
-## 25. FAQ Page / Section `config-driven`
-
-**Best for:** Standalone FAQ pages, FAQ sections embedded in landing pages, common questions organized by topic
-
-**Most likely future edits:** Add a question, reorder questions, organize by topic, hide outdated questions, batch-edit copy for a topic
-
-**File structure:**
-```
-faq/
-├── manifest.json
-├── topics/
-│   ├── billing.json
-│   ├── account.json
-│   └── security.json
-└── FAQSection.tsx
-```
-
-**Manifest example:**
-```json
-{ "topicOrder": ["billing", "account", "security"] }
-
-// topics/billing.json:
-{
-  "id": "billing",
-  "title": "Billing & Subscriptions",
-  "items": [
-    {
-      "id": "change-plan",
-      "question": "Can I switch plans at any time?",
-      "answer": "Yes, you can upgrade or downgrade your plan at any time from your account settings...",
-      "status": "visible"
-    },
-    {
-      "id": "refund-policy",
-      "question": "What is the refund policy?",
-      "answer": "You can request a full refund within 14 days of purchase...",
-      "status": "visible"
-    }
-  ]
-}
-```
-
-**3-Dimension Evaluation:**
-
-| Dimension | Design choice | Score |
-|-----------|--------------|-------|
-| Human edits | Topic IDs like `"billing"`, `"security"` and item IDs like `"refund-policy"`, `"how-to-cancel"` are semantic; open the relevant topic file to edit directly | ✅ |
-| Algorithm edits | `topicOrder` controls topic ordering; each topic has its own `itemOrder`; the two-level structure is independently managed; validate checks item IDs are globally unique across all topics | ✅ |
-| Model reads | Editing an answer only requires reading that topic file; hiding a question only changes that item's `status` in the topic JSON | ✅ |
-
-
-**Claude Code Prompt:**
-```
-Implement an FAQ section where questions are organized by topic, making them easy to maintain independently.
-
-Requirements:
-1. Each topic is an independent json file under topics/, containing id, title, and an items array
-2. Each item contains id, question, answer, and status fields
-3. manifest.json manages the topicOrder array
-4. Each item has a stable string id (e.g. "change-plan"); do not use array index
-5. Items with status=hidden are not rendered, but are kept in the json file (for questions that are outdated but should not be deleted)
-6. FAQSection.tsx reads topic files and renders them with expand/collapse animation
-7. Provide moveFAQItem(topicId, itemId, afterItemId), hideFAQItem(topicId, itemId), validateFAQ()
-8. validateFAQ checks: all item ids are globally unique (across all topics), status values are valid
-9. When done, explain: to hide an outdated refund question under the "Billing" topic, which file and which field to change
+Prepend this to any generation to bias the model toward an editable structure, whatever the archetype:
+
+```
+Before writing code, decide the artifact's shape (sequence / tree / graph / grid /
+registry) and design its data model first.
+
+Non-negotiables:
+- Isolate frequently-edited content into separate files; the renderer reads a manifest,
+  it hardcodes nothing.
+- Give every object a stable string id. Never encode identity as a position, an array
+  index, or a path string.
+- Keep order/state/wiring in the manifest; keep content in the unit files.
+- Provide an operation vocabulary (move / hide / connect / rename …) as functions, not
+  ad-hoc file edits.
+- Provide validate() that checks referential integrity (ids unique, references resolve).
+- When done, explain — for each likely future edit — which single file or manifest line changes.
 ```
 
 ---
 
 ## Refactoring an Existing Project Prompt
 
-If you have an existing project and want to migrate it to an agent-editable structure, use the following prompt:
+For an artifact that already exists and hurts to edit:
 
 ```
-Please do not add any new features. Please refactor the current page into a file structure that is easy for agents and humans to continuously edit.
+This artifact is edited repeatedly but each change is risky. Refactor it toward an
+editable data model without changing its rendered output.
 
-Steps:
-1. Identify all independently editable sections / items / steps / widgets in the page
-2. Assign a stable string id to each object (use semantic names like "hero", "faq" — not "item-1")
-3. Extract long copy to md/mdx files (headlines, subheadlines, body content)
-4. Extract structured config to json files (prices, feature lists, options, etc.)
-5. Create manifest.json to manage order, status, and file references
-6. Modify rendering components to read from manifest and render; remove all hardcoded content
-7. Add a validate function that checks all files referenced in the manifest exist and ids have no duplicates
-8. Keep the UI visuals as unchanged as possible (this is a refactor, not a redesign)
-9. Finally, tell me: for each type of future change, which file should be edited (use a short "editing guide" table)
+1. Identify its shape: sequence, tree, graph, grid, or registry.
+2. Find where identity is encoded as position/index/path — that's the root problem.
+3. Extract content into per-unit files; introduce a manifest holding order/state/wiring
+   by stable string id.
+4. Replace in-place edits with an operation vocabulary + a validate() for referential
+   integrity.
+5. Show a before/after for one representative edit: how many files it used to touch vs now.
 ```

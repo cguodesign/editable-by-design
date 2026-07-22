@@ -361,7 +361,7 @@ Claude Code 是这个问题的工程侧落点。AI design tools 是它的产品�
 
 共同结构：**任何需要人和 AI 跨步骤引用同一个对象的场景，都需要提前约定稳定引用。而稳定引用只是协议的一部分——完整的协议还包括在哪儿改、怎么改、怎么验证。**
 
-基于这个认识，我们整理了 25 个常见 UI 场景的文件结构和 manifest 设计，每个都附有可直接使用的 Claude Code prompt，以及三维优化评估（人改 / 算法改 / 模型读）：[UI 结构设计 Gallery](./UI_PATTERNS_GALLERY.md)。
+基于这个认识，我们把人们用 AI 建的产品归成五种结构形状——sequence、tree、graph、grid、registry——并用具体的产品类型逐一展开，附上文件结构、manifest 设计、可直接使用的 Claude Code prompt，以及三维优化评估（人改 / 算法改 / 模型读）：[Editable Artifact Patterns](./UI_PATTERNS_GALLERY.md)。
 
 ---
 

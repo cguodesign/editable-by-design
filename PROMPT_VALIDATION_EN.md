@@ -60,180 +60,170 @@ Score the model's generated code from 0–7:
 
 ## IV. Five Test Scenarios
 
+One per structural archetype (sequence / tree / graph / grid / registry), each a product class from the gallery. Together they exercise every failure mode the protocol guards against.
+
 ---
 
-### Scenario 1: Marketing Landing Page
+### Scenario 1: Slide Maker (Sequence)
 
 **Naive Prompt:**
 ```
-Please build a SaaS product landing page using Next.js and Tailwind.
-Include a hero, feature overview, customer testimonials, FAQ, and CTA sections.
+Build a slide-deck editor in React where users can add slides, reorder them, and present.
 ```
 
 **Structured Prompt:**
 ```
-Please implement a marketing landing page.
-
-This is not a one-off demo. This page will be repeatedly edited by designers and AI agents,
-so please design the file structure first rather than putting all content in one component.
+Build the data layer for a slide-making product, so a deck stays editable by users and
+AI agents over many turns.
 
 Requirements:
-
-1. Split the page into independent sections, one md file per section:
-   - content/hero.md (headline, subtitle, CTA copy)
-   - content/problem.md (pain point description)
-   - content/solution.md (solution)
-   - content/social-proof.md (customer quotes / data)
-   - content/faq.md (FAQ in Markdown heading/paragraph format)
-
-2. Create landing/manifest.json to manage:
-   - sections object: key is section id, value contains { file, status }
-   - sequence array: controls render order, only includes visible ids
-   - status has exactly two values: visible / hidden
-
-3. Each section uses a stable string id (e.g. "hero", "faq") — not array index or heading string
-
-4. Hidden sections keep their file and manifest metadata, they just don't appear in sequence — hidden ≠ deleted
-
-5. LandingPage.tsx logic:
-   - Reads manifest.json
-   - Renders corresponding md file content in sequence order
-   - Does not render sections with status: hidden
-
-6. Create ops.ts with: moveSection(id, afterId), hideSection(id), showSection(id), validateManifest()
-
-7. validateManifest checks: ids are unique, files exist, all ids in sequence exist in sections
-
-8. After completion, explain: if I want to edit the hero copy, which file should I change?
+1. Each slide is an independent markdown file under content/slides/ (e.g. 01-title.md).
+2. order.json owns the sequence: an array of { id, file, status } — id is a stable string,
+   never a position or the filename number.
+3. status is visible | hidden; hidden slides keep their file — hiding is not deleting.
+4. Deck.tsx reads order.json and renders in sequence; it hardcodes no order or content.
+5. Provide ops.ts: moveAfter(id, afterId), swap(idA, idB), hide(id), show(id),
+   insert(id, file, afterId).
+6. Provide validate(): ids unique, every file exists, every afterId an op references exists.
+7. After completion, explain: to reorder, which file changes; to edit one slide, which file?
 ```
 
 **What to look for:**
-- Naive version typically generates `LandingPage.tsx` with a `sections = [...]` array inside
-- Structured version should produce manifest.json + independent md files
-- Most commonly skipped: validate function
+- Naive version typically writes a `const slides = [...]` array inside the component — position is identity
+- Structured version should produce order.json + independent slide files
+- Most commonly skipped: validate; and using the array index as the id
 
 ---
 
-### Scenario 2: Onboarding Flow
+### Scenario 2: Doc / Notes App (Tree)
 
 **Naive Prompt:**
 ```
-Please implement a new user onboarding flow for a SaaS product, 
-with 5 steps: Welcome, Connect Account, Invite Team, Configure Preferences, Done.
+Build a notes app where pages can contain sub-pages, with a sidebar showing the tree.
 ```
 
 **Structured Prompt:**
 ```
-Please implement an onboarding flow where each step can be independently edited and controlled.
+Build the data layer for a nested-document product (pages within pages), editable by
+users and AI agents.
 
 Requirements:
-1. Each step's copy is an independent markdown file under steps/
-2. manifest.json manages a steps object (containing id, file, status, required) and a sequence array
-3. sequence array contains only currently active step ids; hidden steps don't enter sequence
-4. User completion state lives in runtime state (useState) — do not write back to manifest
-5. Each step has a stable string id — not an array position
-6. OnboardingFlow.tsx renders steps in sequence order and shows a progress bar
-7. Provide moveStep(id, afterId), hideStep(id), showStep(id), validateOnboarding()
-8. validateOnboarding checks: every id in sequence exists in steps, required steps cannot be hidden
-9. After completion, explain: to add a "Team Configuration" step for enterprise users, which files need to change?
+1. Each node is an independent markdown file under nodes/.
+2. tree.json owns the hierarchy: a nodes map of { file, children: string[], status } plus a
+   root array. A node's parent is implied by whose children it is in.
+3. id is a stable string; the displayed path (Account > Billing) is derived by walking
+   parents at render time, never stored.
+4. status is visible | hidden; hiding a branch keeps its files and children.
+5. DocTree.tsx reads tree.json and walks it; it hardcodes no path or nesting.
+6. Provide ops.ts: moveNode(id, newParentId, afterId), reorder(parentId, orderedIds),
+   promote(id), hide(id).
+7. Provide validate(): every child id exists as a node; no node is its own ancestor (no
+   cycles); every non-root node appears in exactly one children[].
+8. After completion, explain: to move a section under another page, which file changes?
 ```
 
 **What to look for:**
-- Naive version will almost certainly write steps as `const steps = [...]` inside the component
-- Structured version: verify that runtime state (completion status) is correctly separated from manifest (step definitions)
-- Common error point: validate for the required constraint
+- Naive version stores the path as identity, or bakes the nesting into the component
+- Structured version derives the path (never stores it); the hard part is the no-cycle / single-parent check in validate
+- Most commonly skipped: cycle and single-parent validation
 
 ---
 
-### Scenario 3: Pricing Page
+### Scenario 3: Automation Builder (Graph)
 
 **Naive Prompt:**
 ```
-Please build a SaaS pricing page with Starter, Pro, and Enterprise plans,
-supporting monthly/annual billing toggle, with the Pro plan highlighted.
+Build a workflow automation builder where users connect trigger and action steps on a canvas.
 ```
 
 **Structured Prompt:**
 ```
-Please implement a pricing page, focusing on making pricing content easy to modify later.
+Build the data layer for an automation / workflow product, editable by users and AI agents.
 
 Requirements:
-1. Each plan is an independent json file under plans/, containing id, name, status, highlighted, price (monthly/yearly), features array
-2. All features defined centrally in features.json (id, label); plans only reference feature ids
-3. manifest.json manages planOrder, billingModes, defaultBillingMode
-4. highlighted is a plan field — don't hardcode "the second plan is highlighted" in layout logic
-5. Plans with status=hidden don't render; files are kept
-6. PricingPage.tsx reads manifest and plan files to render, supporting monthly/annual toggle
-7. Provide updatePrice(planId, billingMode, price), movePlan(id, afterId), validatePricing()
-8. validatePricing checks: plan ids are unique, feature ids referenced by plans exist in features.json
-9. After completion, explain: to adjust the pro plan's annual price, which file and which field?
+1. Each node is an independent file under nodes/ holding its type and config.
+2. graph.json owns the wiring: a nodes array of ids and an edges array of
+   { from, to, label } — from/to are node ids, never indices.
+3. id is a stable string; adding or removing nodes never renumbers anything.
+4. status is enabled | disabled; disabling a node keeps its edges.
+5. The runner reads graph.json and traverses edges; it hardcodes no order.
+6. Provide ops.ts: addNode(id, file), connect(fromId, toId, label), disconnect,
+   rewire(fromId, newToId), disable(id).
+7. Provide validate(): every edge.from and edge.to is a defined node (no dangling edges);
+   no orphan nodes; every node reachable from a trigger.
+8. After completion, explain: to insert a step between two nodes, which edges change?
 ```
 
 **What to look for:**
-- Is `highlighted` a data field, rather than positional logic like `plans[1]`?
-- Do features have an independent file (indirect reference), or are they written directly into each plan (duplication)?
-- Does validate check the referential integrity of feature references (foreign key constraint)?
+- Naive version runs steps top-down from an array and wires edges by index
+- Structured version has edges reference ids; validate catches dangling edges — the clearest foreign-key test in the set
+- Most commonly skipped: the dangling-edge / reachability check
 
 ---
 
-### Scenario 4: FAQ Section
+### Scenario 4: Project Tracker (Grid)
 
 **Naive Prompt:**
 ```
-Please build a FAQ page with three topics — Billing, Account, and Security — 
-each with 3–4 questions.
+Build a kanban board where cards move across Todo / Doing / Done columns.
 ```
 
 **Structured Prompt:**
 ```
-Please implement a FAQ organism with questions organized by topic for easy independent maintenance.
+Build the data layer for a project-tracker product (cards in columns), editable by users
+and AI agents.
 
 Requirements:
-1. Each topic is an independent json file under topics/, containing id, title, and an items array
-2. Each item contains id, question, answer, and status fields
-3. manifest.json manages a topicOrder array
-4. Each item has a stable string id — not an array index
-5. Items with status=hidden don't render; they remain in the file
-6. FAQSection.tsx reads topic files and renders with expand/collapse support
-7. Provide moveFAQItem(topicId, itemId, afterItemId), hideFAQItem(topicId, itemId), validateFAQ()
-8. validateFAQ checks: all item ids are globally unique (across topics), status values are valid
-9. After completion, explain: to hide an outdated question under the "Billing" topic, which file and which field?
+1. Each card is an independent markdown file under cards/.
+2. board.json owns the axes: a columns array of { id, label, status } and a cards map of
+   { file, column, order } — column is a column id, order is the card's slot within it.
+3. Card ids and column ids are stable strings; never address a card or cell by numeric
+   row/column position.
+4. status is visible | archived; archiving a column keeps its cards and their column id.
+5. Board.tsx reads board.json; it hardcodes no column or card position.
+6. Provide ops.ts: moveCard(id, toColumnId, afterId), addColumn(id, label),
+   reorderColumns(orderedIds), archiveColumn(id).
+7. Provide validate(): every card.column exists in columns; column ids unique; card ids unique.
+8. After completion, explain: to add a column between two others, do any card values move?
 ```
 
 **What to look for:**
-- Does the nested structure (topic > items) handle correctly? Are item ids independent of topic?
-- Global id uniqueness check (across topics) is harder than single-file checks — observe whether the model implements it
-- Is the `moveFAQItem` interface design (needs topicId + itemId) correct?
+- Naive version keys a card/cell by (rowIndex, colIndex), so inserting a column shifts data
+- Structured version has a card name its column by id, so adding a column moves no card
+- Most commonly skipped: the `card.column` foreign-key check
 
 ---
 
-### Scenario 5: Blog Index
+### Scenario 5: Design-System Tokens (Registry)
 
 **Naive Prompt:**
 ```
-Please build a blog list page showing article cards, with tag filtering support 
-and featured articles pinned at the top.
+Build a design-tokens system for colors and spacing that components can use.
 ```
 
 **Structured Prompt:**
 ```
-Please implement a blog index page, designed as a long-term content system.
+Build the data layer for a design-token product, editable by users and AI agents.
 
 Requirements:
-1. Each post is an independent mdx file under posts/, with frontmatter containing id, title, author, status, tags, featured, date
-2. manifest.json manages a featuredOrder array and a defaultSort strategy ("date-desc")
-3. Authors defined centrally in authors.json (id, name, avatar)
-4. BlogIndexPage reads all post frontmatter, filters by status=published, sorts by defaultSort
-5. Featured posts always appear at the top, ordered by manifest.featuredOrder
-6. Draft posts don't appear in the list; files are kept
-7. Provide validateBlogPosts(): checks id uniqueness, author field references exist in authors.json, featured references are valid
-8. After completion, explain: to publish a new post, which files need to be created or modified?
+1. tokens.json is the registry: a map of { name: { value, status } }. status is
+   active | deprecated; a deprecated token carries an alias pointing at its replacement.
+2. Everything else references a token by name only — never inline a raw value where a
+   token exists.
+3. Themes live in themes/<name>.json as override maps keyed by the same names; a theme
+   introduces no new inline value.
+4. Provide ops.ts: addToken(name, value), renameToken(oldName, newName) that also updates
+   references, deprecate(name, aliasName).
+5. Provide validate(): every referenced name resolves to a defined token; flag any
+   undefined reference and any raw literal used where a token exists; deprecated tokens
+   must have an alias.
+6. After completion, explain: to change a color everywhere, which one file?
 ```
 
 **What to look for:**
-- Is frontmatter treated as the data layer (rather than hardcoding article data in the component)?
-- Are authors extracted into an independent file (avoiding duplicate author info storage)?
-- Is featured logic data-driven (manifest.featuredOrder), rather than conditional logic in the component?
+- Naive version hardcodes hex/px values in components — no registry
+- Structured version keeps each value once in tokens.json and references it by name; validate flags raw literals
+- Most commonly skipped: raw-literal detection, and requiring an alias on deprecated tokens
 
 ---
 
@@ -243,17 +233,17 @@ Copy this table and fill in one row after each test:
 
 | Date | Model | Scenario | Naive Score /7 | Structured Score /7 | Delta | Most Commonly Missing | Notes |
 |------|-------|----------|---------------|---------------------|-------|----------------------|-------|
-| | claude-sonnet-4-6 | Landing Page | | | | | |
-| | claude-sonnet-4-6 | Onboarding | | | | | |
-| | claude-sonnet-4-6 | Pricing | | | | | |
-| | claude-sonnet-4-6 | FAQ | | | | | |
-| | claude-sonnet-4-6 | Blog | | | | | |
-| | gpt-4o | Landing Page | | | | | |
-| | gpt-4o | Onboarding | | | | | |
-| | gpt-4o | Pricing | | | | | |
-| | gpt-4o | FAQ | | | | | |
-| | gpt-4o | Blog | | | | | |
-| | claude-haiku-4-5 | Landing Page | | | | | |
+| | claude-sonnet-4-6 | Slide Maker (Sequence) | | | | | |
+| | claude-sonnet-4-6 | Doc App (Tree) | | | | | |
+| | claude-sonnet-4-6 | Automation (Graph) | | | | | |
+| | claude-sonnet-4-6 | Tracker (Grid) | | | | | |
+| | claude-sonnet-4-6 | Tokens (Registry) | | | | | |
+| | gpt-4o | Slide Maker (Sequence) | | | | | |
+| | gpt-4o | Doc App (Tree) | | | | | |
+| | gpt-4o | Automation (Graph) | | | | | |
+| | gpt-4o | Tracker (Grid) | | | | | |
+| | gpt-4o | Tokens (Registry) | | | | | |
+| | claude-haiku-4-5 | Slide Maker (Sequence) | | | | | |
 
 ---
 

@@ -60,156 +60,155 @@
 
 ## 四、五个测试场景
 
+每个结构原型一个(sequence / tree / graph / grid / registry),都取自 gallery 里的一个产品类型。合起来覆盖协议要防的每一种崩坏方式。
+
 ---
 
-### 场景 1：Marketing Landing Page
+### 场景 1：Slide Maker（Sequence）
 
 **朴素 Prompt：**
 ```
-请用 Next.js 和 Tailwind 做一个 SaaS 产品的 landing page。
-包含 hero、功能介绍、客户评价、FAQ、CTA 几个 section。
+用 React 做一个 slide-deck 编辑器，用户能加页、重排、演示。
 ```
 
 **结构化 Prompt：**
 ```
-请实现一个 marketing landing page。
-
-这不是一次性 demo。这个页面后续会被 designer 和 AI agent 反复编辑，请先设计文件结构，而不是把所有内容写进一个组件。
+为一个 slide-making 产品搭建数据层，让一份 deck 在多轮编辑里对用户和 AI agent 都保持可编辑。
 
 要求：
-1. 把页面拆成独立的 section，每个 section 一个 md 文件（hero、problem、solution、social-proof、faq）
-2. 创建 landing/manifest.json，管理 section id、file 路径、status（visible/hidden）和 sequence 数组
-3. 每个 section 有稳定 string id，不用数组 index 或位置作为引用
-4. hidden section 保留文件和 metadata，只是不出现在 sequence 里渲染
-5. LandingPage.tsx 只读取 manifest，按 sequence 顺序渲染对应 md 内容
-6. 提供 ops.ts：moveSection(id, afterId)、hideSection(id)、showSection(id)、validateManifest()
-7. validateManifest 检查：id 唯一、文件存在、sequence 里的 id 都在 sections 里
-8. 完成后说明：如果我要修改 hero 文案，应该改哪个文件
+1. 每页是 content/slides/ 下的独立 markdown 文件（如 01-title.md）。
+2. order.json 掌管顺序：一个 { id, file, status } 的数组——id 是稳定字符串，绝不是 position 或文件名编号。
+3. status 为 visible | hidden；hidden 的页保留文件——隐藏不是删除。
+4. Deck.tsx 读 order.json 按顺序渲染；不硬编码任何顺序或内容。
+5. 提供 ops.ts：moveAfter(id, afterId)、swap(idA, idB)、hide(id)、show(id)、insert(id, file, afterId)。
+6. 提供 validate()：id 唯一、每个 file 存在、操作引用的每个 afterId 都存在。
+7. 完成后说明：重排改哪个文件；改某一页改哪个文件。
 ```
 
 **关注点：**
-- 朴素版本通常会生成 `LandingPage.tsx` 里有一个 `sections = [...]` 数组
-- 结构化版本应该产出 manifest.json + 独立 md 文件
-- 最容易被跳过的：validate 函数
+- 朴素版本通常在组件里写一个 `const slides = [...]` 数组——position 即 identity
+- 结构化版本应产出 order.json + 独立的每页文件
+- 最容易被跳过的：validate;以及用数组 index 当 id
 
 ---
 
-### 场景 2：Onboarding Flow
+### 场景 2：Doc / Notes App（Tree）
 
 **朴素 Prompt：**
 ```
-请实现一个 SaaS 产品的新用户 onboarding 流程，包含 5 个步骤：欢迎、连接账号、邀请团队、配置偏好、完成。
+做一个 notes app，页面能包含子页面，侧边栏显示这棵树。
 ```
 
 **结构化 Prompt：**
 ```
-请实现一个 onboarding flow，每一步可单独编辑和控制。
+为一个嵌套文档产品（页面套页面）搭建数据层，让它对用户和 AI agent 都保持可编辑。
 
 要求：
-1. 每个 step 的说明文案是 steps/ 下独立 markdown 文件
-2. manifest.json 管理 steps 对象（包含 id、file、status、required）和 sequence 数组
-3. sequence 数组只包含当前激活的 step id，隐藏的 step 不进入 sequence
-4. 用户完成状态存在 runtime state（useState），不要写回 manifest
-5. 每个 step 有稳定 string id，不用数组位置
-6. OnboardingFlow.tsx 按 sequence 渲染步骤，显示进度条
-7. 提供 moveStep(id, afterId)、hideStep(id)、showStep(id)、validateOnboarding()
-8. validateOnboarding 检查：sequence 里每个 id 都在 steps 里存在、required step 不能被 hide
-9. 完成后说明：要针对企业用户增加一个"团队配置"step，需要改哪些文件
+1. 每个节点是 nodes/ 下的独立 markdown 文件。
+2. tree.json 掌管层级：一个 nodes 映射 { file, children: string[], status } 加一个 root 数组。
+   一个节点的 parent 由「谁的 children 包含它」隐含决定。
+3. id 是稳定字符串；展示路径（Account > Billing）在渲染时沿 parent 走出来，从不存储。
+4. status 为 visible | hidden；隐藏一个分支保留它的文件和子节点。
+5. DocTree.tsx 读 tree.json 并遍历；不硬编码任何路径或嵌套。
+6. 提供 ops.ts：moveNode(id, newParentId, afterId)、reorder(parentId, orderedIds)、promote(id)、hide(id)。
+7. 提供 validate()：任何 children[] 里的每个 id 都是存在的节点；没有节点是自己的祖先（无环）；
+   每个非根节点恰好出现在一个 children[] 里。
+8. 完成后说明：把一节移到另一页下，改哪个文件。
 ```
 
 **关注点：**
-- 朴素版本几乎一定会把 steps 写成 `const steps = [...]` 数组在组件里
-- 结构化版本要验证：runtime state（完成状态）是否和 manifest（step 定义）正确分离
-- 容易出错：required 约束的 validate
+- 朴素版本把 path 当 identity，或把嵌套写死进组件
+- 结构化版本把路径算出来（从不存储）；最难的是 validate 里的无环 / 单 parent 检查
+- 最容易被跳过的：无环和单 parent 校验
 
 ---
 
-### 场景 3：Pricing Page
+### 场景 3：Automation Builder（Graph）
 
 **朴素 Prompt：**
 ```
-请做一个 SaaS 定价页，有 Starter、Pro、Enterprise 三个 plan，支持月付/年付切换，Pro plan 高亮。
+做一个 workflow 自动化 builder，用户在画布上把 trigger 和 action 步骤连起来。
 ```
 
 **结构化 Prompt：**
 ```
-请实现一个 pricing page，重点是让定价内容后续容易被修改。
+为一个自动化 / workflow 产品搭建数据层，让它对用户和 AI agent 都保持可编辑。
 
 要求：
-1. 每个 plan 是 plans/ 下独立 json 文件，包含 id、name、status、highlighted、price（monthly/yearly）、features 数组
-2. 所有 feature 统一定义在 features.json（id、label），plan 只引用 feature id
-3. manifest.json 管理 planOrder、billingModes、defaultBillingMode
-4. highlighted 是 plan 的字段，不要在布局里写死"第二个 plan 高亮"
-5. status=hidden 的 plan 不渲染，保留文件
-6. PricingPage.tsx 读取 manifest 和 plan 文件渲染，支持月付/年付切换
-7. 提供 updatePrice(planId, billingMode, price)、movePlan(id, afterId)、validatePricing()
-8. validatePricing 检查：plan id 唯一、plan 引用的 feature id 在 features.json 里存在
-9. 完成后说明：要调整 pro plan 的年付价格，改哪个文件的哪个字段
+1. 每个节点是 nodes/ 下的独立文件，存它的 type 和 config。
+2. graph.json 掌管接线：一个 nodes 的 id 数组和一个 edges 的 { from, to, label } 数组——
+   from/to 是节点 id，绝不是下标。
+3. id 是稳定字符串；增删节点从不重编号任何东西。
+4. status 为 enabled | disabled；禁用一个节点保留它的边。
+5. 运行器读 graph.json 遍历边；不硬编码任何顺序。
+6. 提供 ops.ts：addNode(id, file)、connect(fromId, toId, label)、disconnect、rewire(fromId, newToId)、disable(id)。
+7. 提供 validate()：每条边的 from 和 to 都是存在的节点（无悬空边）；无孤立节点；每个节点从触发器可达。
+8. 完成后说明：在两个节点之间插一步，改哪些边。
 ```
 
 **关注点：**
-- `highlighted` 是否作为数据字段，而不是 `plans[1]` 这样的位置逻辑
-- features 是否有独立文件（间接引用），还是直接写在每个 plan 里（重复）
-- validate 是否检查了 feature 引用的完整性（外键约束）
+- 朴素版本从一个数组从上往下跑步骤、用下标连边
+- 结构化版本让边引用 id;validate 抓到悬空边——这组里最清晰的外键测试
+- 最容易被跳过的：悬空边 / 可达性检查
 
 ---
 
-### 场景 4：FAQ Section
+### 场景 4：Project Tracker（Grid）
 
 **朴素 Prompt：**
 ```
-请做一个 FAQ 页面，包含计费、账号、安全三个 topic，每个 topic 下 3-4 个问题。
+做一个 kanban 看板，卡片在 Todo / Doing / Done 列间移动。
 ```
 
 **结构化 Prompt：**
 ```
-请实现一个 FAQ organism，问题按 topic 组织，方便后续独立维护。
+为一个项目追踪产品（卡片在列里）搭建数据层，让它对用户和 AI agent 都保持可编辑。
 
 要求：
-1. 每个 topic 是 topics/ 下独立 json 文件，包含 id、title、items 数组
-2. 每个 item 包含 id、question、answer、status 字段
-3. manifest.json 管理 topicOrder 数组
-4. 每个 item 有稳定 string id，不用数组 index
-5. status=hidden 的 item 不渲染，保留在文件里
-6. FAQSection.tsx 读取 topic 文件渲染，支持展开/收起
-7. 提供 moveFAQItem(topicId, itemId, afterItemId)、hideFAQItem(topicId, itemId)、validateFAQ()
-8. validateFAQ 检查：所有 item id 在全局唯一（跨 topic）、status 值合法
-9. 完成后说明：要隐藏"计费"topic 下某个过期的问题，改哪个文件的哪个字段
+1. 每张卡是 cards/ 下的独立 markdown 文件。
+2. board.json 掌管两个轴：一个 columns 数组 { id, label, status } 和一个 cards 映射 { file, column, order }——
+   column 是列 id，order 是卡在列内的位置。
+3. 卡 id 和列 id 都是稳定字符串；绝不用行 / 列的数字位置来寻址卡或单元格。
+4. status 为 visible | archived；归档一列保留它的卡和它们的列 id。
+5. Board.tsx 读 board.json；不硬编码任何列或卡的位置。
+6. 提供 ops.ts：moveCard(id, toColumnId, afterId)、addColumn(id, label)、reorderColumns(orderedIds)、archiveColumn(id)。
+7. 提供 validate()：每个 card.column 都在 columns 里；列 id 唯一;卡 id 唯一。
+8. 完成后说明：在两列之间加一列，任何卡值会挪吗。
 ```
 
 **关注点：**
-- 嵌套结构（topic > items）是否正确处理，item 的 id 是否独立于 topic
-- 全局 id 唯一性检查（跨 topic 检查）比单文件检查更难，观察模型是否实现
-- `moveFAQItem` 的接口设计（需要 topicId + itemId）是否正确
+- 朴素版本按 (行号, 列号) 键控卡 / 单元格，插一列就把数据挪位
+- 结构化版本让一张卡按 id 命名它的列，加一列不挪任何卡
+- 最容易被跳过的：`card.column` 外键检查
 
 ---
 
-### 场景 5：Blog Index
+### 场景 5：Design-System Tokens（Registry）
 
 **朴素 Prompt：**
 ```
-请做一个博客列表页，展示文章卡片，支持按 tag 筛选，有 featured 文章置顶。
+做一个 design-tokens 系统，管颜色和间距，让组件能用。
 ```
 
 **结构化 Prompt：**
 ```
-请实现一个 blog index page，作为长期内容系统来设计。
+为一个 design-token 产品搭建数据层，让它对用户和 AI agent 都保持可编辑。
 
 要求：
-1. 每篇文章是 posts/ 下独立 mdx 文件，frontmatter 包含 id、title、author、status、tags、featured、date
-2. manifest.json 管理 featuredOrder 数组和 defaultSort 策略（"date-desc"）
-3. authors 统一放在 authors.json（id、name、avatar）
-4. BlogIndexPage 读取所有 post 的 frontmatter，按 status=published 过滤，按 defaultSort 排序
-5. featured 文章固定显示在顶部，顺序由 manifest.featuredOrder 决定
-6. draft 文章不出现在列表，保留文件
-7. 提供 validateBlogPosts()：检查 id 唯一、author 字段引用的 id 在 authors.json 里存在、featured 引用有效
-8. 完成后说明：写一篇新文章，需要创建或修改哪些文件
+1. tokens.json 是注册表：一个 { name: { value, status } } 的映射。status 为 active | deprecated；
+   deprecated 的 token 带一个指向替代者的 alias。
+2. 其他所有东西只按名字引用 token——绝不在已有 token 的地方内联裸值。
+3. 主题住在 themes/<name>.json，是按同名 token 的覆盖映射；主题从不引入新的内联值。
+4. 提供 ops.ts：addToken(name, value)、renameToken(oldName, newName) 并同时更新引用、deprecate(name, aliasName)。
+5. 提供 validate()：每个被引用的名字都能解析到一个已定义 token；标出任何未定义引用、以及任何在已有 token 处用了裸字面值；
+   deprecated 的 token 必须有 alias。
+6. 完成后说明：把某个颜色到处改掉，改哪一个文件。
 ```
 
 **关注点：**
-- frontmatter 是否作为数据层（而不是在组件里硬编码文章数据）
-- authors 是否抽离成独立文件（避免重复存储 author 信息）
-- featured 逻辑是否数据驱动（manifest.featuredOrder），而不是组件里的条件判断
+- 朴素版本在组件里硬编码 hex/px 值——没有注册表
+- 结构化版本把每个值在 tokens.json 里只放一次、按名字引用;validate 标出裸字面值
+- 最容易被跳过的：裸字面值检测、以及要求 deprecated token 有 alias
 
 ---
 
@@ -219,17 +218,17 @@
 
 | 日期 | 模型 | 场景 | 朴素得分 /7 | 结构化得分 /7 | 差值 | 最常缺失项 | 备注 |
 |------|------|------|------------|--------------|------|-----------|------|
-| | claude-sonnet-4-6 | Landing Page | | | | | |
-| | claude-sonnet-4-6 | Onboarding | | | | | |
-| | claude-sonnet-4-6 | Pricing | | | | | |
-| | claude-sonnet-4-6 | FAQ | | | | | |
-| | claude-sonnet-4-6 | Blog | | | | | |
-| | gpt-4o | Landing Page | | | | | |
-| | gpt-4o | Onboarding | | | | | |
-| | gpt-4o | Pricing | | | | | |
-| | gpt-4o | FAQ | | | | | |
-| | gpt-4o | Blog | | | | | |
-| | claude-haiku-4-5 | Landing Page | | | | | |
+| | claude-sonnet-4-6 | Slide Maker（Sequence） | | | | | |
+| | claude-sonnet-4-6 | Doc App（Tree） | | | | | |
+| | claude-sonnet-4-6 | Automation（Graph） | | | | | |
+| | claude-sonnet-4-6 | Tracker（Grid） | | | | | |
+| | claude-sonnet-4-6 | Tokens（Registry） | | | | | |
+| | gpt-4o | Slide Maker（Sequence） | | | | | |
+| | gpt-4o | Doc App（Tree） | | | | | |
+| | gpt-4o | Automation（Graph） | | | | | |
+| | gpt-4o | Tracker（Grid） | | | | | |
+| | gpt-4o | Tokens（Registry） | | | | | |
+| | claude-haiku-4-5 | Slide Maker（Sequence） | | | | | |
 
 ---
 
