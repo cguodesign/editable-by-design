@@ -91,7 +91,7 @@ git push origin main
 | Gallery → 文章 | 顶栏 "The essay / 原文随笔" → `chong.works/blog.html?post=data-structure-as-protocol&lang=…` | ✅ 文章发布后生效 |
 | Gallery → GitHub | 页脚 → `github.com/cguodesign/editable-by-design` | ✅ |
 | Gallery → chong.works | 页脚 | ✅ |
-| 文章 → Gallery | 正文 "UI 结构设计 Gallery" → `chong.works/editable-by-design?lang=…` | ✅ gallery 发布后生效 |
+| 文章 → Gallery | 正文 "Editable Artifact Patterns" → `chong.works/editable-by-design?lang=…` | ✅ gallery 发布后生效 |
 | 文章 → 原文 | 标题下 "Source / 原文 ↗" → GitHub 上的文章 `.md` | ✅ |
 | 文章列表 → 首页 | 站点页脚 "Writing" | ✅ |
 
