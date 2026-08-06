@@ -295,29 +295,7 @@ Our approach sits in row two, appropriate for scenarios where AI agents are the 
 
 ---
 
-## VIII. Through the Lens of Humorphism
-
-[Humorphism](https://humorphism.com/) defines 10 foundations for human-AI collaboration (Notice, Align, Delegate, Execute, Decide, Communicate, Coach, Verify, Consent, Escalate) and specifies concrete interaction patterns for each. This framework, starting from the ideal interactions of human-AI collaboration, precisely describes how agents and humans "should" work together.
-
-When we built the slide system, we weren't referencing any framework — we were just solving a concrete engineering problem. But looking back, we realized: **agreeing on a data protocol before starting work** is precisely the collaborative dynamic Humorphism describes. Not a coincidence; the same thing implemented at the engineering level.
-
-The most accurate description of what we did: **we signed a contract with the agent before the first line of code was written.**
-
-The contract's terms: in this structure, content changes go to the corresponding `.md` file, ordering changes go to the manifest, verification is done by calling `validate`. Operations have an agreed vocabulary: `swap`, `hide`, `show`, `moveAfter`. References use stable string IDs. These terms were established before work began; every subsequent interaction happens within this framework.
-
-**This corresponds to Align (02).** Align says: before executing, humans and agents need to reach shared understanding on goals, constraints, and how to work together. Specifying the file structure in the prompt is alignment before execution — "if you're changing content, open the `.md` file; if you're changing order, edit the manifest; if you're verifying, call `validate`." Alignment doesn't require re-explaining every time — the structure itself carries the agreement.
-
-**This corresponds to Consent (09).** Consent says: consequential actions require explicit human approval before execution. Our Command Pattern — the agent lists planned operations as a JSON array, a human confirms, then execution proceeds — is the engineering implementation of Consent. The contract defines what operations are legal (the vocabulary in `ops.ts`); each execution requires a human sign-off, approving a specific operation list, not a vague intent.
-
-**This corresponds to Verify (08).** Verify says: confirm understanding is correct before acting. `validate()` runs after each operation, checking referential integrity — files actually exist, IDs are unique, foreign key references are valid. This isn't "hope the agent is smart enough not to make mistakes" — it's "verification" hardcoded into the structure itself. The contract is signed; reconciliation happens automatically after each execution.
-
-Humorphism anticipated what good human-AI collaboration should look like: align first, obtain consent, verify continuously. Our data structure protocol, from the engineering practice direction, turns these three things from "interaction ideals" into "structural constraints" — not relying on the agent to remember the rules, but embedding the rules in the structure.
-
-**Humorphism describes what should happen; the data structure protocol determines whether it can.**
-
----
-
-## IX. Implications for Tools / Coding Agents / Harnesses
+## VIII. Implications for Tools / Coding Agents / Harnesses
 
 **Tool interfaces should expose stable IDs, not positions.**
 
@@ -349,7 +327,7 @@ Claude Code is the engineering-side landing point for this problem. AI design to
 
 ---
 
-## X. What This Means for Designers
+## IX. What This Means for Designers
 
 Designers encounter many UI interaction problems that are, at their root, data structure problems.
 

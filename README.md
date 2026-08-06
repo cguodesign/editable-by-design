@@ -26,8 +26,6 @@ Three dimensions every AI-editable structure needs to optimize simultaneously:
 
 Token savings come from **content isolation** — the model reads only the one file it needs to change, not the entire document. This is the partitioning logic at work, not shorter filenames.
 
-This protocol — align on structure, consent before execution, verify after each step — is what [Humorphism](https://humorphism.com/)'s Align, Consent, and Verify foundations describe. We arrived at the same place from the engineering side.
-
 ---
 
 ## What's in This Repo
@@ -35,7 +33,7 @@ This protocol — align on structure, consent before execution, verify after eac
 ### 📄 Essay
 **[Agreeing on Data Structures](./DATA_STRUCTURE_AS_PROTOCOL_EN.md)** · [中文版](./DATA_STRUCTURE_AS_PROTOCOL.md)
 
-How a throwaway decision to split slides into separate files turned into a broader insight about human-AI collaboration. Covers the algorithm analysis, scale scenarios, the Humorphism connection (Align / Consent / Verify), and implications for AI coding agent developers and designers.
+How a throwaway decision to split slides into separate files turned into a broader insight about human-AI collaboration. Covers the algorithm analysis, scale scenarios, and implications for AI coding agent developers and designers.
 
 ### 🗂 Editable Artifact Patterns
 **[Data Models for AI-Built Products](./UI_PATTERNS_GALLERY_EN.md)** · [中文版](./UI_PATTERNS_GALLERY.md)
@@ -110,8 +108,6 @@ To publish, commit the `.md` on `main` and run `./sync-gallery.sh` (it copies th
 
 token 节省来自**内容隔离**——模型只读需要改的那一个文件，不用加载整个文档。这是分区逻辑的作用，不是文件名变短的作用。
 
-这套协议——对齐结构、执行前获取同意、每步之后验证——就是 [Humorphism](https://humorphism.com/) 的 Align、Consent、Verify 基础在描述的事。我们从工程实践的方向，走到了同一个地方。
-
 ---
 
 ## 内容
@@ -119,7 +115,7 @@ token 节省来自**内容隔离**——模型只读需要改的那一个文件�
 ### 📄 Essay
 **[约定数据结构的重要性（英文）](./DATA_STRUCTURE_AS_PROTOCOL_EN.md)** · [中文版](./DATA_STRUCTURE_AS_PROTOCOL.md)
 
-从一个「顺手」的决定说起——把 slides 拆成独立文件——到一个关于人机协作的更大洞察。涵盖算法分析、规模场景、Humorphism 连接（Align / Consent / Verify）、以及对 AI Coding Agent 开发者和设计师的启示。
+从一个「顺手」的决定说起——把 slides 拆成独立文件——到一个关于人机协作的更大洞察。涵盖算法分析、规模场景、以及对 AI Coding Agent 开发者和设计师的启示。
 
 ### 🗂 Editable Artifact Patterns
 **[AI 产品的数据模型（英文）](./UI_PATTERNS_GALLERY_EN.md)** · [中文版](./UI_PATTERNS_GALLERY.md)
