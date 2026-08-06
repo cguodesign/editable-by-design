@@ -8,34 +8,34 @@
   "use strict";
 
   var FILES = { en: "UI_PATTERNS_GALLERY_EN.md", zh: "UI_PATTERNS_GALLERY.md" };
-  var GROUP_ORDER = ["content-section", "collection", "config-driven", "workflow", "prompt-library"];
+  var GROUP_ORDER = ["sequence", "tree", "graph", "grid", "registry"];
 
   var I18N = {
     en: {
-      htmlLang: "en", wmSub: "Structure Gallery",
-      eyebrow: "Editable by Design", title: "UI Structure Design Gallery",
-      lede: "Twenty-five UI patterns designed for the edit <em>after</em> the first generation — file structures, manifests, and ready-to-use Claude&nbsp;Code prompts that keep an interface editable by you and your agents.",
-      pills: ["25 patterns", "5 types", "Copy-paste prompts"],
+      htmlLang: "en", wmSub: "Product Patterns",
+      eyebrow: "Editable by Design", title: "Data Models for AI-Built Products",
+      lede: "Five structural shapes behind the products people build with AI — and the data model that keeps each one editable <em>after</em> the first generation, by you and your agents.",
+      pills: ["5 shapes", "Product-level", "Copy-paste prompts"],
       essay: "The essay ↗", essayPlain: "The essay",
       copy: "Copy", copied: "Copied", loading: "Loading…",
       allPatterns: "All patterns", foundations: "Foundations", more: "Prompts & references",
       prev: "Previous", next: "Next", bestFor: "Best for",
       backToGallery: "← All patterns",
       err: 'Could not load the gallery. Read it on <a href="https://github.com/cguodesign/editable-by-design">GitHub</a>.',
-      groups: { "content-section": "Content Sections", "collection": "Collections", "config-driven": "Config-Driven", "workflow": "Workflows", "prompt-library": "Prompt Libraries" }
+      groups: { "sequence": "Sequence", "tree": "Tree", "graph": "Graph", "grid": "Grid", "registry": "Registry" }
     },
     zh: {
-      htmlLang: "zh-Hans", wmSub: "结构设计 Gallery",
-      eyebrow: "Editable by Design", title: "UI 结构设计 Gallery",
-      lede: "二十五种为「第一次生成<em>之后</em>的修改」而设计的 UI 模式——文件结构、manifest,以及可直接复制的 Claude&nbsp;Code prompt,让界面对你和你的 agent 都保持可编辑。",
-      pills: ["25 个模式", "5 种类型", "可复制的 prompt"],
+      htmlLang: "zh-Hans", wmSub: "产品结构 Patterns",
+      eyebrow: "Editable by Design", title: "AI 产品的数据模型",
+      lede: "用 AI 建产品时,artifact 背后的五种结构形状——以及让每种在第一次生成<em>之后</em>仍然可编辑(对你、也对你的 agent)的数据模型。",
+      pills: ["5 种形状", "产品级", "可复制的 prompt"],
       essay: "原文随笔 ↗", essayPlain: "原文随笔",
       copy: "复制", copied: "已复制", loading: "加载中…",
       allPatterns: "全部模式", foundations: "基础", more: "Prompt 与参考",
       prev: "上一个", next: "下一个", bestFor: "适合",
       backToGallery: "← 全部模式",
       err: '加载失败。可在 <a href="https://github.com/cguodesign/editable-by-design">GitHub</a> 阅读。',
-      groups: { "content-section": "内容区块", "collection": "集合列表", "config-driven": "配置驱动", "workflow": "流程", "prompt-library": "Prompt 库" }
+      groups: { "sequence": "Sequence 序列", "tree": "Tree 树", "graph": "Graph 图", "grid": "Grid 网格", "registry": "Registry 注册表" }
     }
   };
 
