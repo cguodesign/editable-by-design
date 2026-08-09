@@ -5,10 +5,19 @@
 | 分支 | 内容 | 作用 |
 |------|------|------|
 | `main` | `*.md`(文章 + gallery 内容)+ `DEPLOY.md` / `sync-gallery.sh` | **唯一真相来源**,保持干净 |
-| `gh-pages` | `index.html` · `pattern.html` · `assets/` · `.nojekyll` + 两个 `UI_PATTERNS_GALLERY*.md`(副本) | 发布到 GitHub Pages 的站点 |
+| `gh-pages` | `index.html` · `pattern.html` · `assets/` · `.nojekyll` + 四个内容 `.md`(副本) | 发布到 GitHub Pages 的站点 |
 
 站点是**纯静态、零构建**:浏览器里用 marked + DOMPurify + highlight.js 渲染 `.md`。
-上线后地址:**https://chong.works/editable-by-design**
+
+**两个页面各自对应哪份内容:**
+
+| 地址 | 页面 | 读取的 `.md` |
+|------|------|-------------|
+| `https://chong.works/editable-by-design/` | **文章**(默认英文,`?lang=zh` 切中文) | `DATA_STRUCTURE_AS_PROTOCOL_EN.md` / `.md` |
+| `.../pattern.html` | **Gallery**(卡片网格) | `UI_PATTERNS_GALLERY_EN.md` / `.md` |
+| `.../pattern.html?p=<slug>` | 单个模式详情 | 同上,取对应 `## ` 小节 |
+
+`pattern.html` 一个页面两种形态:**带 `?p=` 出详情,不带就是网格**。所以历史深链一条都没断。
 
 ---
 
@@ -16,24 +25,20 @@
 
 站点需要通过 http 访问(`fetch` 不能跑在 `file://`)。
 
-**Gallery**(在本仓库,切到 `gh-pages` 分支):
 ```bash
 cd ~/Projects/editable-by-design
 git checkout gh-pages
 python3 -m http.server 8745
-# 打开 http://localhost:8745/              ← 落地页(卡片网格)
+# 打开 http://localhost:8745/                    ← 文章(落地页)
+#       http://localhost:8745/pattern.html       ← Gallery 卡片网格
 #       http://localhost:8745/pattern.html?p=7-pricing-page-config-driven
-#       http://localhost:8745/?lang=zh     ← 中文
+#       http://localhost:8745/?lang=zh           ← 中文
 # 检查完:
 git checkout main
 ```
 
-**博客文章**(在另一个仓库 `cguodesign.github.io`):
-```bash
-cd ~/Projects/cguodesign.github.io
-python3 -m http.server 8744
-# 打开 http://localhost:8744/blog.html?post=data-structure-as-protocol
-```
+> 文章和 gallery 都在这一个仓库里,不需要再去 `cguodesign.github.io` 预览。
+> 那边只剩首页 `index.html` 的"Recent Tinkering"条目指过来。
 
 > 浏览器会缓存 HTML。如果改了页面没生效,强制刷新(Cmd+Shift+R)或在 URL 后加 `?_=1`。
 
@@ -57,18 +62,18 @@ git push origin gh-pages
 
 ## 三、以后更新内容(sync)
 
-gallery 内容的真相来源是 `main` 上的 `UI_PATTERNS_GALLERY*.md`。`gh-pages` 上是**副本**,
+内容的真相来源是 `main` 上那四个 `.md`(两篇文章 + 两份 gallery)。`gh-pages` 上是**副本**,
 所以改完内容要同步一次:
 
 ```bash
 cd ~/Projects/editable-by-design
 # 1. 在 main 上编辑并提交
-git add UI_PATTERNS_GALLERY*.md && git commit -m "update patterns"
+git add UI_PATTERNS_GALLERY*.md DATA_STRUCTURE_AS_PROTOCOL*.md && git commit -m "update content"
 git push origin main
 # 2. 把内容同步到站点分支并发布
 ./sync-gallery.sh
 ```
-`sync-gallery.sh` 会:切到 `gh-pages` → 从 `main` 取最新的两个 `.md` → 提交 → `push` → 切回 `main`。
+`sync-gallery.sh` 会:切到 `gh-pages` → 从 `main` 取最新的四个 `.md` → 提交 → `push` → 切回 `main`。
 (站点的 HTML/CSS/JS 很少动;真要改它们,直接 `git checkout gh-pages` 编辑即可。)
 
 ---
@@ -78,7 +83,7 @@ git push origin main
 - **需要 JavaScript**:页面在浏览器端渲染 Markdown。已加 `<noscript>` 兜底,指向 GitHub 源文件。
 - **`.nojekyll` 不能删**:它让 GitHub 原样返回 `.md`(不走 Jekyll),否则 `fetch('UI_PATTERNS_GALLERY.md')` 会拿不到原文。
 - **`.md` 是公开的**:任何人能打开 `chong.works/editable-by-design/UI_PATTERNS_GALLERY.md` 看原文——博客/gallery 本就如此,别把不想公开的内容放进去。
-- **两份 `.md` 副本**:`gh-pages` 上的是副本,**只能用 `sync-gallery.sh` 更新**,不要手动在 `gh-pages` 上改内容(会和 `main` 分叉)。
+- **四份 `.md` 副本**:`gh-pages` 上的是副本,**只能用 `sync-gallery.sh` 更新**,不要手动在 `gh-pages` 上改内容(会和 `main` 分叉)。
 - **`main` 保持干净**:站点文件只在 `gh-pages`;在 `main` 上看不到 `index.html` 是正常的。
 - **模式名是英文**:中文版 `.md` 里模式标题(如 "Marketing Landing Page")本就是英文,锚点/slug 两种语言一致——这是源文件的写法,不是 bug。
 
@@ -86,13 +91,17 @@ git push origin main
 
 ## 五、链接连通性 checklist
 
+所有跨页链接都由 `assets/gallery.js` 的 `PAGES` 常量生成(`data-nav` / `data-href` 属性),
+语言参数自动带上,**改地址只改那一处**。
+
 | 从 → 到 | 链接 | 状态 |
 |---------|------|------|
-| Gallery → 文章 | 顶栏 "The essay / 原文随笔" → `chong.works/blog.html?post=data-structure-as-protocol&lang=…` | ✅ 文章发布后生效 |
-| Gallery → GitHub | 页脚 → `github.com/cguodesign/editable-by-design` | ✅ |
-| Gallery → chong.works | 页脚 | ✅ |
-| 文章 → Gallery | 正文 "Editable Artifact Patterns" → `chong.works/editable-by-design?lang=…` | ✅ gallery 发布后生效 |
-| 文章 → 原文 | 标题下 "Source / 原文 ↗" → GitHub 上的文章 `.md` | ✅ |
-| 文章列表 → 首页 | 站点页脚 "Writing" | ✅ |
+| 文章 → Gallery | 顶栏 "The patterns / 模式库" · 页脚 · 文末 Next 卡片 | ✅ |
+| 文章正文 → Gallery | 正文里指向 `UI_PATTERNS_GALLERY*.md` 的链接被自动改写成 `pattern.html?lang=…` | ✅ |
+| Gallery → 文章 | 顶栏 "← The essay / ← 原文随笔" · 页脚 | ✅ |
+| 详情 → Gallery | "← All patterns / ← 全部模式" | ✅ |
+| 页脚 → GitHub / chong.works | 两个页面都有 | ✅ |
+| chong.works 首页 → 文章 | "Recent Tinkering" 里的 Editable by Design 条目 | ✅ |
 
-> 互相指向的两条(Gallery↔文章)依赖**两边都已上线**。建议一起发布:先 push 博客 + gallery,再开两边的 Pages。
+> 早先版本的顶栏指向 `chong.works/blog.html?post=data-structure-as-protocol`——那个页面
+> **从来没建过**,一直是 404。文章现在就在本仓库的站点根目录,不再依赖博客仓库。

@@ -55,16 +55,21 @@ A 7-point rubric and 5 test scenarios for measuring whether structured prompts a
 
 Copy a prompt from the [Gallery](./UI_PATTERNS_GALLERY_EN.md) into Claude Code. The prompts are designed to produce structures that satisfy all three editability dimensions from the start.
 
-## Preview the gallery locally
+## Read it online
 
-The gallery **content** (`UI_PATTERNS_GALLERY*.md`) lives on `main`; the **site** that renders it (`index.html`, `pattern.html`, `assets/`) lives on the `gh-pages` branch. The pages parse the Markdown in the browser at runtime, so serve them over HTTP — opening the files directly won't work.
+- **Essay** — [chong.works/editable-by-design](https://chong.works/editable-by-design/) (`?lang=zh` for Chinese)
+- **Pattern gallery** — [chong.works/editable-by-design/pattern.html](https://chong.works/editable-by-design/pattern.html)
+
+## Preview the site locally
+
+The **content** (the four `.md` above) lives on `main`; the **site** that renders it (`index.html` = the essay, `pattern.html` = the gallery, `assets/`) lives on the `gh-pages` branch. The pages parse the Markdown in the browser at runtime, so serve them over HTTP — opening the files directly won't work.
 
 ```bash
 # 1. Check the site out into a sibling folder — leaves your main checkout untouched
 git worktree add ../ebd-site gh-pages
 
 # 2. Copy the current content from main into it
-cp UI_PATTERNS_GALLERY*.md ../ebd-site/
+cp UI_PATTERNS_GALLERY*.md DATA_STRUCTURE_AS_PROTOCOL*.md ../ebd-site/
 
 # 3. Serve it (any static server works)
 cd ../ebd-site && python3 -m http.server 8791
@@ -137,16 +142,21 @@ token 节省来自**内容隔离**——模型只读需要改的那一个文件�
 
 从 [Gallery](./UI_PATTERNS_GALLERY_EN.md) 里复制一个 prompt，粘贴进 Claude Code。这些 prompt 的设计目标是从一开始就产出满足三个可编辑维度的结构。
 
-## 本地预览 gallery
+## 在线阅读
 
-gallery **内容**（`UI_PATTERNS_GALLERY*.md`）在 `main` 分支；渲染它的**站点**（`index.html`、`pattern.html`、`assets/`）在 `gh-pages` 分支。页面在浏览器里运行时解析 Markdown，所以要用 HTTP 服务——直接打开文件不行。
+- **文章** — [chong.works/editable-by-design](https://chong.works/editable-by-design/)（`?lang=zh` 切中文）
+- **模式库** — [chong.works/editable-by-design/pattern.html](https://chong.works/editable-by-design/pattern.html)
+
+## 本地预览站点
+
+**内容**（上面那四个 `.md`）在 `main` 分支；渲染它的**站点**（`index.html` = 文章、`pattern.html` = 模式库、`assets/`）在 `gh-pages` 分支。页面在浏览器里运行时解析 Markdown，所以要用 HTTP 服务——直接打开文件不行。
 
 ```bash
 # 1. 把站点 checkout 到一个同级目录——不动你当前的 main 工作区
 git worktree add ../ebd-site gh-pages
 
 # 2. 把 main 上的最新内容拷进去
-cp UI_PATTERNS_GALLERY*.md ../ebd-site/
+cp UI_PATTERNS_GALLERY*.md DATA_STRUCTURE_AS_PROTOCOL*.md ../ebd-site/
 
 # 3. 起一个静态服务器（任何都行）
 cd ../ebd-site && python3 -m http.server 8791
