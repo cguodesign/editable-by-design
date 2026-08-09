@@ -113,6 +113,9 @@ a:hover { text-decoration: underline; text-underline-offset: 2px; }
   color: var(--text); max-width: 60ch;
 }
 .hero .lede strong { color: var(--ink); font-weight: 600; }
+/* the essay's title comes from the .md and runs longer than the gallery's */
+.hero.essay h1 { max-width: 22ch; font-size: clamp(30px, 4.4vw, 46px); }
+.hero.essay .lede { font-style: italic; color: var(--muted); }
 .hero .meta { margin-top: 26px; display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; }
 .hero .pill {
   font-size: 12.5px; color: var(--muted);
@@ -201,6 +204,8 @@ a:hover { text-decoration: underline; text-underline-offset: 2px; }
 .pattern-page { padding-top: 28px; }
 .pattern-page .prose { max-width: 780px; }
 .pattern-page .prose > h2:first-child { margin-top: 4px; }
+/* pages toggle sections with the hidden attribute — it must beat any display rule */
+[hidden] { display: none !important; }
 .back-link { display: inline-block; margin-bottom: 22px; font-size: 14px; color: var(--muted); }
 .back-link:hover { color: var(--accent); text-decoration: none; }
 .pn-nav {

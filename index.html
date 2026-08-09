@@ -2,12 +2,12 @@
 <html lang="en" dir="ltr">
   <head>
     <meta charset="utf-8">
-    <title>Editable by Design — Data Models for AI-Built Products</title>
+    <title>Agreeing on Data Structures — Editable by Design</title>
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="Five structural shapes behind the products people build with AI — and the data model that keeps each one editable after the first generation.">
-    <meta property="og:title" content="Editable by Design — Data Models for AI-Built Products">
-    <meta property="og:description" content="Five structural shapes — sequence, tree, graph, grid, registry — and the data model that keeps each editable after the first generation.">
-    <meta property="og:type" content="website">
+    <meta name="description" content="An honest account of a slide ordering problem — and why agreeing on a data structure before working with an AI agent is what keeps the work editable after the first generation.">
+    <meta property="og:title" content="Agreeing on Data Structures — Editable by Design">
+    <meta property="og:description" content="Why agreeing on a data structure before working with an AI agent is what keeps the work editable after the first generation.">
+    <meta property="og:type" content="article">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -18,13 +18,13 @@
 
     <header class="topbar">
       <div class="topbar-inner">
-        <a class="wordmark" href="./" aria-label="Editable by Design — home">
+        <a class="wordmark" data-href="essay" href="./" aria-label="Editable by Design — home">
           <span class="dot" aria-hidden="true"></span>
           <span class="mark">Editable by Design</span>
-          <span class="sub" id="wm-sub">Product Patterns</span>
+          <span class="sub" id="wm-sub" data-sub="essay">Essay</span>
         </a>
         <div class="topbar-actions">
-          <a class="tlink" id="essay-link" href="#" target="_blank" rel="noopener">The essay&nbsp;↗</a>
+          <a class="tlink" data-nav="gallery" href="pattern.html">The patterns&nbsp;→</a>
           <div class="lang-toggle" role="group" id="lang-toggle" aria-label="Language / 语言">
             <button type="button" class="lang-btn" data-lang="en" aria-pressed="true">EN</button>
             <button type="button" class="lang-btn" data-lang="zh" aria-pressed="false" lang="zh">中文</button>
@@ -33,20 +33,26 @@
       </div>
     </header>
 
-    <section class="hero">
+    <section class="hero essay">
       <p class="eyebrow" id="hero-eyebrow">Editable by Design</p>
-      <h1 id="hero-title">Data Models for AI-Built Products</h1>
+      <h1 id="hero-title">Agreeing on Data Structures</h1>
       <p class="lede" id="hero-lede"></p>
       <div class="meta" id="hero-pills"></div>
     </section>
 
-    <main id="content" class="wrap" tabindex="-1">
+    <main id="content" class="wrap pattern-page" tabindex="-1">
       <div class="status" id="status" role="status" aria-live="polite">Loading…</div>
-      <div id="grid"></div>
-      <section id="foundations" class="foundations" hidden></section>
+      <article class="prose" id="article"></article>
+      <nav class="pn-nav" aria-label="Read next">
+        <span class="pn-slot"></span>
+        <a class="pn-card next" id="to-gallery" data-href="gallery" href="pattern.html">
+          <span class="pn-dir" id="to-gallery-dir">Next</span>
+          <span class="pn-name" id="to-gallery-name">Pattern gallery</span>
+        </a>
+      </nav>
       <noscript>
-        <div class="status">This gallery renders Markdown in your browser, so it needs JavaScript.
-          Read the source on <a href="https://github.com/cguodesign/editable-by-design">GitHub</a>.</div>
+        <div class="status">This page renders Markdown in your browser, so it needs JavaScript.
+          Read the essay on <a href="https://github.com/cguodesign/editable-by-design/blob/main/DATA_STRUCTURE_AS_PROTOCOL_EN.md">GitHub</a>.</div>
       </noscript>
     </main>
 
@@ -54,7 +60,7 @@
       <div class="inner">
         <span>Editable by Design</span>
         <span aria-hidden="true">·</span>
-        <a id="foot-essay" href="#" target="_blank" rel="noopener">The essay</a>
+        <a data-nav="gallery" data-plain href="pattern.html">Pattern gallery</a>
         <span aria-hidden="true">·</span>
         <a href="https://github.com/cguodesign/editable-by-design" target="_blank" rel="noopener">GitHub</a>
         <span aria-hidden="true">·</span>
@@ -72,78 +78,40 @@
       var G = window.Gallery;
       var lang = G.resolveLang();
       var statusEl = document.getElementById("status");
-      var gridEl = document.getElementById("grid");
-      var foundEl = document.getElementById("foundations");
+      var articleEl = document.getElementById("article");
 
-      function applyHero() {
+      function applyHero(essay) {
         var T = G.I18N[lang];
         document.getElementById("hero-eyebrow").textContent = T.eyebrow;
-        document.getElementById("hero-title").textContent = T.title;
-        document.getElementById("hero-lede").innerHTML = T.lede;
-        document.getElementById("hero-pills").innerHTML = T.pills.map(function (p) {
+        document.getElementById("hero-pills").innerHTML = T.essayPills.map(function (p) {
           return '<span class="pill">' + G.esc(p) + "</span>";
         }).join("");
-      }
-
-      function pad(n) { return String(n).length < 2 ? "0" + n : String(n); }
-      function card(p) {
-        return '<a class="pcard" href="pattern.html?p=' + encodeURIComponent(p.slug) + "&lang=" + lang + '">' +
-          '<span class="pcard-top"><span class="pcard-num">' + pad(p.num) + "</span>" +
-          '<span class="type-tag">' + G.esc(p.type) + "</span></span>" +
-          '<span class="pcard-name">' + G.esc(p.name) + "</span>" +
-          (p.bestFor ? '<span class="pcard-best">' + G.esc(p.bestFor) + "</span>" : "") +
-          '<span class="pcard-go" aria-hidden="true">→</span></a>';
+        document.getElementById("to-gallery-dir").textContent = T.next;
+        document.getElementById("to-gallery-name").textContent = T.galleryPlain;
+        if (!essay) return;
+        document.getElementById("hero-title").textContent = essay.title;
+        document.getElementById("hero-lede").textContent = essay.lede;
+        document.title = essay.title + " — Editable by Design";
       }
 
       function build() {
         statusEl.hidden = false; statusEl.innerHTML = G.I18N[lang].loading;
-        foundEl.hidden = true;
+        articleEl.innerHTML = "";
         var l = lang;
-        G.fetchMd(l).then(function (md) {
+        G.fetchEssay(l).then(function (md) {
           if (l !== lang) return;
-          var parsed = G.parse(md);
-          var groups = G.patternsByGroup(parsed.sections);
-          var T = G.I18N[lang];
-
-          var html = "";
-          G.GROUP_ORDER.forEach(function (type) {
-            var list = groups[type]; if (!list.length) return;
-            html += '<section class="grid-group"><h2 class="grid-group-label">' + G.esc(T.groups[type]) +
-              '<span class="grid-count">' + list.length + "</span></h2>" +
-              '<div class="card-grid">' + list.map(card).join("") + "</div></section>";
-          });
-
-          // reference prompt sections (specials that aren't philosophy / quick-ref)
-          var specials = parsed.sections.filter(function (s) { return s.kind === "special"; });
-          var philosophy = specials.filter(function (s) { return /philosoph|哲学|理念/i.test(s.title); })[0];
-          var refs = specials.filter(function (s) {
-            return s !== philosophy && !/quick reference|quick ref|快速|索引/i.test(s.title);
-          });
-          if (refs.length) {
-            html += '<section class="grid-group"><h2 class="grid-group-label">' + G.esc(T.more) + "</h2>" +
-              '<div class="card-grid refs">' + refs.map(function (s) {
-                return '<a class="pcard ref" href="pattern.html?p=' + encodeURIComponent(s.slug) + "&lang=" + lang + '">' +
-                  '<span class="pcard-name">' + G.esc(s.title) + "</span>" +
-                  '<span class="pcard-go" aria-hidden="true">→</span></a>';
-              }).join("") + "</div></section>";
-          }
-          gridEl.innerHTML = html;
-
-          // Foundations: render the Design Philosophy section inline
-          if (philosophy) {
-            foundEl.innerHTML = '<h2 class="foundations-label">' + G.esc(T.foundations) + "</h2>" +
-              '<div class="prose" id="found-prose"></div>';
-            var fp = document.getElementById("found-prose");
-            fp.innerHTML = G.renderMd("## " + philosophy.title + "\n\n" + philosophy.body);
-            G.enhance(fp, lang);
-            foundEl.hidden = false;
-          }
+          var essay = G.parseEssay(md);
+          applyHero(essay);
+          articleEl.innerHTML = G.renderMd(essay.body);
+          G.enhance(articleEl, lang);
           statusEl.hidden = true;
-        }).catch(function () { statusEl.hidden = false; statusEl.innerHTML = G.I18N[lang].err; });
+        }).catch(function () {
+          statusEl.hidden = false; statusEl.innerHTML = G.I18N[lang].errEssay;
+        });
       }
 
-      G.mountChrome(lang, function (next) { lang = next; applyHero(); build(); });
-      applyHero();
+      G.mountChrome(lang, function (next) { lang = next; applyHero(null); build(); });
+      applyHero(null);
       build();
     })();
     </script>

@@ -2,9 +2,12 @@
 <html lang="en" dir="ltr">
   <head>
     <meta charset="utf-8">
-    <title>Pattern — Editable by Design</title>
+    <title>Editable by Design — Data Models for AI-Built Products</title>
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="A UI structure pattern: file structure, manifest, and a ready-to-use Claude Code prompt.">
+    <meta name="description" content="Five structural shapes behind the products people build with AI — and the data model that keeps each one editable after the first generation.">
+    <meta property="og:title" content="Editable by Design — Data Models for AI-Built Products">
+    <meta property="og:description" content="Five structural shapes — sequence, tree, graph, grid, registry — and the data model that keeps each editable after the first generation.">
+    <meta property="og:type" content="website">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -15,13 +18,13 @@
 
     <header class="topbar">
       <div class="topbar-inner">
-        <a class="wordmark" href="index.html" id="wm-link" aria-label="Editable by Design — gallery">
+        <a class="wordmark" data-href="gallery" href="pattern.html" aria-label="Editable by Design — pattern gallery">
           <span class="dot" aria-hidden="true"></span>
           <span class="mark">Editable by Design</span>
-          <span class="sub" id="wm-sub">Structure Gallery</span>
+          <span class="sub" id="wm-sub" data-sub="gallery">Product Patterns</span>
         </a>
         <div class="topbar-actions">
-          <a class="tlink" id="essay-link" href="#" target="_blank" rel="noopener">The essay&nbsp;↗</a>
+          <a class="tlink" data-nav="essay" href="./">← The essay</a>
           <div class="lang-toggle" role="group" id="lang-toggle" aria-label="Language / 语言">
             <button type="button" class="lang-btn" data-lang="en" aria-pressed="true">EN</button>
             <button type="button" class="lang-btn" data-lang="zh" aria-pressed="false" lang="zh">中文</button>
@@ -30,13 +33,27 @@
       </div>
     </header>
 
-    <main id="content" class="wrap pattern-page" tabindex="-1">
-      <a class="back-link" id="back-link" href="index.html">← All patterns</a>
+    <section class="hero" id="hero">
+      <p class="eyebrow" id="hero-eyebrow">Editable by Design</p>
+      <h1 id="hero-title">Data Models for AI-Built Products</h1>
+      <p class="lede" id="hero-lede"></p>
+      <div class="meta" id="hero-pills"></div>
+    </section>
+
+    <main id="content" class="wrap" tabindex="-1">
+      <a class="back-link" id="back-link" data-href="gallery" href="pattern.html" hidden>← All patterns</a>
       <div class="status" id="status" role="status" aria-live="polite">Loading…</div>
-      <article class="prose" id="article"></article>
+
+      <!-- gallery mode -->
+      <div id="grid"></div>
+      <section id="foundations" class="foundations" hidden></section>
+
+      <!-- single-pattern mode -->
+      <article class="prose" id="article" hidden></article>
       <nav class="pn-nav" id="pn-nav" aria-label="Pattern navigation"></nav>
+
       <noscript>
-        <div class="status">This page renders Markdown in your browser, so it needs JavaScript.
+        <div class="status">This gallery renders Markdown in your browser, so it needs JavaScript.
           Read the source on <a href="https://github.com/cguodesign/editable-by-design">GitHub</a>.</div>
       </noscript>
     </main>
@@ -45,7 +62,7 @@
       <div class="inner">
         <span>Editable by Design</span>
         <span aria-hidden="true">·</span>
-        <a id="foot-essay" href="#" target="_blank" rel="noopener">The essay</a>
+        <a data-nav="essay" data-plain href="./">The essay</a>
         <span aria-hidden="true">·</span>
         <a href="https://github.com/cguodesign/editable-by-design" target="_blank" rel="noopener">GitHub</a>
         <span aria-hidden="true">·</span>
@@ -62,59 +79,136 @@
       "use strict";
       var G = window.Gallery;
       var lang = G.resolveLang();
+      // No ?p= → the gallery grid. With ?p= → that one pattern.
       var slug = new URLSearchParams(location.search).get("p") || "";
       var curIndex = -1;
 
       var statusEl = document.getElementById("status");
+      var heroEl = document.getElementById("hero");
+      var gridEl = document.getElementById("grid");
+      var foundEl = document.getElementById("foundations");
       var articleEl = document.getElementById("article");
       var pnEl = document.getElementById("pn-nav");
       var backEl = document.getElementById("back-link");
 
+      function applyHero() {
+        var T = G.I18N[lang];
+        document.getElementById("hero-eyebrow").textContent = T.eyebrow;
+        document.getElementById("hero-title").textContent = T.title;
+        document.getElementById("hero-lede").innerHTML = T.lede;
+        document.getElementById("hero-pills").innerHTML = T.pills.map(function (p) {
+          return '<span class="pill">' + G.esc(p) + "</span>";
+        }).join("");
+      }
+
+      function pad(n) { return String(n).length < 2 ? "0" + n : String(n); }
+      function href(s) { return "pattern.html?p=" + encodeURIComponent(s) + "&lang=" + lang; }
+
+      function card(p) {
+        return '<a class="pcard" href="' + href(p.slug) + '">' +
+          '<span class="pcard-top"><span class="pcard-num">' + pad(p.num) + "</span>" +
+          '<span class="type-tag">' + G.esc(p.type) + "</span></span>" +
+          '<span class="pcard-name">' + G.esc(p.name) + "</span>" +
+          (p.bestFor ? '<span class="pcard-best">' + G.esc(p.bestFor) + "</span>" : "") +
+          '<span class="pcard-go" aria-hidden="true">→</span></a>';
+      }
+
       function pnCard(sec, dir) {
         if (!sec) return '<span class="pn-slot"></span>';
         var label = dir === "prev" ? G.I18N[lang].prev : G.I18N[lang].next;
-        return '<a class="pn-card ' + dir + '" href="pattern.html?p=' + encodeURIComponent(sec.slug) + "&lang=" + lang + '">' +
+        return '<a class="pn-card ' + dir + '" href="' + href(sec.slug) + '">' +
           '<span class="pn-dir">' + G.esc(label) + "</span>" +
           '<span class="pn-name">' + G.esc(sec.name || sec.title) + "</span></a>";
       }
 
-      function render() {
+      function renderGallery(parsed) {
+        var groups = G.patternsByGroup(parsed.sections);
+        var T = G.I18N[lang];
+
+        var html = "";
+        G.GROUP_ORDER.forEach(function (type) {
+          var list = groups[type]; if (!list.length) return;
+          html += '<section class="grid-group"><h2 class="grid-group-label">' + G.esc(T.groups[type]) +
+            '<span class="grid-count">' + list.length + "</span></h2>" +
+            '<div class="card-grid">' + list.map(card).join("") + "</div></section>";
+        });
+
+        // reference prompt sections (specials that aren't philosophy / quick-ref)
+        var specials = parsed.sections.filter(function (s) { return s.kind === "special"; });
+        var philosophy = specials.filter(function (s) { return /philosoph|哲学|理念/i.test(s.title); })[0];
+        var refs = specials.filter(function (s) {
+          return s !== philosophy && !/quick reference|quick ref|快速|索引/i.test(s.title);
+        });
+        if (refs.length) {
+          html += '<section class="grid-group"><h2 class="grid-group-label">' + G.esc(T.more) + "</h2>" +
+            '<div class="card-grid refs">' + refs.map(function (s) {
+              return '<a class="pcard ref" href="' + href(s.slug) + '">' +
+                '<span class="pcard-name">' + G.esc(s.title) + "</span>" +
+                '<span class="pcard-go" aria-hidden="true">→</span></a>';
+            }).join("") + "</div></section>";
+        }
+        gridEl.innerHTML = html;
+
+        // Foundations: render the Design Philosophy section inline
+        if (philosophy) {
+          foundEl.innerHTML = '<h2 class="foundations-label">' + G.esc(T.foundations) + "</h2>" +
+            '<div class="prose" id="found-prose"></div>';
+          var fp = document.getElementById("found-prose");
+          fp.innerHTML = G.renderMd("## " + philosophy.title + "\n\n" + philosophy.body);
+          G.enhance(fp, lang);
+          foundEl.hidden = false;
+        }
+        document.title = "Editable by Design — " + G.I18N[lang].title;
+      }
+
+      function renderPattern(parsed) {
+        var sections = parsed.sections;
+        var sec = null, i;
+        for (i = 0; i < sections.length; i++) { if (sections[i].slug === slug) { sec = sections[i]; break; } }
+        if (!sec && curIndex >= 0 && sections[curIndex]) sec = sections[curIndex]; // lang switch by position
+        if (!sec) { statusEl.hidden = false; statusEl.innerHTML = G.I18N[lang].err; return; }
+        curIndex = sections.indexOf(sec);
+        slug = sec.slug;
+
+        articleEl.innerHTML = G.renderMd("## " + sec.title + "\n\n" + sec.body);
+        G.enhance(articleEl, lang);
+        articleEl.hidden = false;
+        document.title = (sec.name || sec.title) + " — Editable by Design";
+
+        if (sec.kind === "pattern") {
+          var pats = G.orderedPatterns(sections);
+          var pi = pats.indexOf(sec);
+          pnEl.innerHTML = pnCard(pats[pi - 1], "prev") + pnCard(pats[pi + 1], "next");
+        }
+
+        var url = new URL(location.href);
+        url.searchParams.set("p", sec.slug); url.searchParams.set("lang", lang);
+        history.replaceState(null, "", url);
+      }
+
+      function build() {
+        var detail = !!slug;
         statusEl.hidden = false; statusEl.innerHTML = G.I18N[lang].loading;
-        articleEl.innerHTML = ""; pnEl.innerHTML = "";
+        gridEl.innerHTML = ""; foundEl.hidden = true;
+        articleEl.innerHTML = ""; articleEl.hidden = true; pnEl.innerHTML = "";
+        heroEl.hidden = detail;
+        backEl.hidden = !detail;
         backEl.textContent = G.I18N[lang].backToGallery;
-        backEl.href = "index.html?lang=" + lang;
+        document.body.classList.toggle("is-pattern", detail);
+        document.getElementById("content").classList.toggle("pattern-page", detail);
+
         var l = lang;
         G.fetchMd(l).then(function (md) {
           if (l !== lang) return;
-          var sections = G.parse(md).sections;
-          var sec = null, i;
-          for (i = 0; i < sections.length; i++) { if (sections[i].slug === slug) { sec = sections[i]; break; } }
-          if (!sec && curIndex >= 0 && sections[curIndex]) sec = sections[curIndex]; // lang switch by position
-          if (!sec) { statusEl.hidden = false; statusEl.innerHTML = G.I18N[lang].err; return; }
-          curIndex = sections.indexOf(sec);
-          slug = sec.slug;
-
-          articleEl.innerHTML = G.renderMd("## " + sec.title + "\n\n" + sec.body);
-          G.enhance(articleEl, lang);
-          document.title = (sec.name || sec.title) + " — Editable by Design";
-
-          if (sec.kind === "pattern") {
-            var pats = G.orderedPatterns(sections);
-            var pi = pats.indexOf(sec);
-            pnEl.innerHTML = pnCard(pats[pi - 1], "prev") + pnCard(pats[pi + 1], "next");
-          }
-
-          var url = new URL(location.href);
-          url.searchParams.set("p", sec.slug); url.searchParams.set("lang", lang);
-          history.replaceState(null, "", url);
+          var parsed = G.parse(md);
+          if (detail) renderPattern(parsed); else renderGallery(parsed);
           statusEl.hidden = true;
         }).catch(function () { statusEl.hidden = false; statusEl.innerHTML = G.I18N[lang].err; });
       }
 
-      G.mountChrome(lang, function (next) { lang = next; render(); });
-      // wordmark + essay link keep language
-      document.getElementById("wm-link").href = "index.html?lang=" + lang;
-      render();
+      G.mountChrome(lang, function (next) { lang = next; applyHero(); build(); });
+      applyHero();
+      build();
     })();
     </script>
   </body>
