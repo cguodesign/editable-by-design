@@ -73,7 +73,6 @@ curl -s -L https://chong.works/editable-by-design/ | grep -o "gallery.css?v=[0-9
 > `building` 而实际那次构建早就失败了(deploy job 分配不到 runner)。真实状态看
 > `gh run list --repo cguodesign/editable-by-design`;重试用
 > `gh api -X POST repos/cguodesign/editable-by-design/pages/builds`,不需要空 commit。
-> 详见 `~/Projects/skill-cjm/docs/gh-pages-playbook.md`。
 
 ---
 
