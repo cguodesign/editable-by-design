@@ -27,7 +27,7 @@
 
 ```bash
 cd ~/Projects/editable-by-design
-git checkout gh-pages
+git checkout gh-pages   # 报 "already used by worktree" 见下方注
 python3 -m http.server 8745
 # 打开 http://localhost:8745/                    ← 文章(落地页)
 #       http://localhost:8745/pattern.html       ← Gallery 卡片网格
@@ -39,6 +39,10 @@ git checkout main
 
 > 文章和 gallery 都在这一个仓库里,不需要再去 `cguodesign.github.io` 预览。
 > 那边只剩首页 `index.html` 的"Recent Tinkering"条目指过来。
+
+> `git checkout gh-pages` 如果报 **`already used by worktree at ...`**,是之前留下的 worktree 注册
+> (目录可能早就被临时清理删掉了,记录还在)。`git worktree list` 会把它标成 `prunable`,
+> `git worktree prune` 清掉即可。
 
 > 浏览器会缓存 HTML。如果改了页面没生效,强制刷新(Cmd+Shift+R)或在 URL 后加 `?_=1`。
 
@@ -57,6 +61,19 @@ git push origin gh-pages
 (因为用户主页 `cguodesign.github.io` 绑了 `chong.works`,项目站会自动挂到 `chong.works/<repo>` 路径下。)
 
 博客那边:`cd ~/Projects/cguodesign.github.io && git push origin master`。
+
+**推完一定要验一下真的上线了**,别只看 GitHub 界面:
+
+```bash
+curl -s -o /dev/null -w "%{http_code}\n" -L https://chong.works/editable-by-design/
+curl -s -L https://chong.works/editable-by-design/ | grep -o "gallery.css?v=[0-9]*"
+```
+
+> `gh api repos/cguodesign/editable-by-design/pages` 的 `status` **不可信**——它可能一直显示
+> `building` 而实际那次构建早就失败了(deploy job 分配不到 runner)。真实状态看
+> `gh run list --repo cguodesign/editable-by-design`;重试用
+> `gh api -X POST repos/cguodesign/editable-by-design/pages/builds`,不需要空 commit。
+> 详见 `~/Projects/skill-cjm/docs/gh-pages-playbook.md`。
 
 ---
 
@@ -86,6 +103,14 @@ git push origin main
 - **四份 `.md` 副本**:`gh-pages` 上的是副本,**只能用 `sync-gallery.sh` 更新**,不要手动在 `gh-pages` 上改内容(会和 `main` 分叉)。
 - **`main` 保持干净**:站点文件只在 `gh-pages`;在 `main` 上看不到 `index.html` 是正常的。
 - **模式名是英文**:中文版 `.md` 里模式标题(如 "Marketing Landing Page")本就是英文,锚点/slug 两种语言一致——这是源文件的写法,不是 bug。
+- **改了 `assets/` 就必须提版本号。** 两个 HTML 用 `gallery.css?v=N` / `gallery.js?v=N` 引用样式和脚本。
+  只改文件、不改 `N`,浏览器会继续用缓存里的旧版——**已经访问过站点的人根本收不到你的改动**。
+  2026-08-21 实测:CSS 推上去了、`curl` 拿到的是新文件,但页面加载的仍是旧的 `?v=3`,白改一轮。
+  改完 `assets/` 里任何文件,同步把两个 HTML 里的 `?v=` 都 +1:
+  ```bash
+  perl -pi -e 's{gallery\.css\?v=\d+}{gallery.css?v=5}g; s{gallery\.js\?v=\d+}{gallery.js?v=5}g' index.html pattern.html
+  ```
+  (只改 `.md` 内容不需要动——那些是运行时 `fetch` 的,已经带 `cache: "no-cache"`。)
 
 ---
 
