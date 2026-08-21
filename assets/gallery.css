@@ -73,7 +73,7 @@ a:hover { text-decoration: underline; text-underline-offset: 2px; }
   max-width: var(--max); margin: 0 auto; padding: 0 var(--gut);
   height: 60px; display: flex; align-items: center; justify-content: space-between; gap: 16px;
 }
-.wordmark { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.wordmark { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .wordmark .mark {
   font-family: var(--disp); font-weight: 600; font-size: 17.5px; color: var(--ink);
   letter-spacing: -0.022em; white-space: nowrap;
@@ -81,19 +81,26 @@ a:hover { text-decoration: underline; text-underline-offset: 2px; }
 .wordmark .dot { width: 6px; height: 6px; border-radius: var(--pill); background: var(--ink); flex: none; }
 .wordmark .sub {
   font-size: 10.5px; letter-spacing: 0.09em; text-transform: uppercase; color: var(--faint);
-  white-space: nowrap;
+  white-space: nowrap; line-height: 1;
 }
 .topbar-actions { display: flex; align-items: center; gap: 10px; }
+/* Both controls get one fixed height and centre their own content, so glyph
+   metrics can't set the box — "中文" is taller than "EN" and used to
+   inflate the toggle past the link beside it. */
+.topbar-actions .tlink, .lang-toggle { height: 32px; box-sizing: border-box; }
 /* small controls are pills, the way the reference's nav buttons are */
 .topbar-actions .tlink {
+  display: inline-flex; align-items: center; line-height: 1;
   font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted);
-  padding: 7px 14px; border: 1px solid var(--line-strong); border-radius: var(--pill);
+  padding: 0 15px; border: 1px solid var(--line-strong); border-radius: var(--pill);
 }
 .topbar-actions .tlink:hover { color: var(--ink); border-color: var(--ink); text-decoration: none; }
 
-.lang-toggle { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--line-strong); border-radius: var(--pill); }
+.lang-toggle { display: inline-flex; align-items: center; gap: 2px; padding: 0 3px; border: 1px solid var(--line-strong); border-radius: var(--pill); }
 .lang-btn {
-  font-size: 10.5px; letter-spacing: 0.06em; line-height: 1; padding: 6px 11px;
+  display: inline-flex; align-items: center; justify-content: center;
+  height: 24px; min-width: 34px; padding: 0 10px;
+  font-size: 10.5px; letter-spacing: 0.06em; line-height: 1;
   border: 0; border-radius: var(--pill); background: transparent; color: var(--muted);
   cursor: pointer; transition: background .15s, color .15s;
 }
@@ -348,4 +355,7 @@ html[lang^="zh"] .pcard-best { font-size: 13px; }
 html[lang^="zh"] .prose em {
   font-family: var(--sans); font-style: normal; font-size: 1em;
   color: var(--ink); font-weight: 500;
+}
+html[lang^="zh"] .wordmark .sub {
+  font-family: var(--sans); letter-spacing: 0.05em;
 }
