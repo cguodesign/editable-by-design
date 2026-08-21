@@ -29,6 +29,7 @@
       backToGallery: "← All patterns",
       err: 'Could not load the gallery. Read it on <a href="https://github.com/cguodesign/editable-by-design">GitHub</a>.',
       errEssay: 'Could not load the essay. Read it on <a href="https://github.com/cguodesign/editable-by-design">GitHub</a>.',
+      errPattern: "No pattern by that name \u2014 the link may be out of date.",
       groups: { "sequence": "Sequence", "tree": "Tree", "graph": "Graph", "grid": "Grid", "registry": "Registry" }
     },
     zh: {
@@ -46,6 +47,7 @@
       backToGallery: "← 全部模式",
       err: '加载失败。可在 <a href="https://github.com/cguodesign/editable-by-design">GitHub</a> 阅读。',
       errEssay: '文章加载失败。可在 <a href="https://github.com/cguodesign/editable-by-design">GitHub</a> 阅读。',
+      errPattern: "没有这个模式,链接可能已经过期。",
       groups: { "sequence": "Sequence 序列", "tree": "Tree 树", "graph": "Graph 图", "grid": "Grid 网格", "registry": "Registry 注册表" }
     }
   };
